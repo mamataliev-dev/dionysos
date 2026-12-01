@@ -33,5 +33,5 @@ The tests replace the database with `fakeDb()` in [test/app.test.js](../test/app
 
 - Migration is a separate deployment step. The app never creates the table itself.
 - The app starts and keeps running during a database outage. `/healthz` never queries the database, while `/readyz` checks that the database is reachable and the table exists.
-- Only `GET /` records a visit.
+- Only `GET /` with a valid user name increments a counter.
 - Configuration error messages must not include `DATABASE_URL`, because it contains the password.

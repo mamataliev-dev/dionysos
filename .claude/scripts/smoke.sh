@@ -61,9 +61,10 @@ finish() {
   trap - EXIT
   trap '' HUP INT TERM # do not let a second Ctrl-C interrupt cleanup
   exec 1>&3 2>&3
-  # No -v: volumes are never removed. '--rmi local' removes only the untagged
-  # images Compose built for this throwaway project.
-  if compose down --remove-orphans --rmi local >"$LOG" 2>&1; then
+  # --volumes is safe here: the check above refused any volume that is not scoped
+  # to this throwaway project. '--rmi local' removes only the untagged images
+  # Compose built for it.
+  if compose down --remove-orphans --volumes --rmi local >"$LOG" 2>&1; then
     DOWN=PASS
   else
     DOWN=FAIL DOWN_NOTE="run: docker compose -p $PROJECT -f $FILE down"
@@ -75,11 +76,11 @@ finish() {
   printf '| compose up --build --wait | %s | %s |\n' "$UP" "$UP_NOTE"
   printf '| GET %s via %s | %s | %s |\n' "$HEALTH_PATH" "$WEB" "$HEALTH" "$HEALTH_NOTE"
   printf '| pg_isready in %s | %s | %s |\n' "$DB" "$PG" "$PG_NOTE"
-  printf '| compose down (volumes kept) | %s | %s |\n' "$DOWN" "$DOWN_NOTE"
+  printf '| compose down (volumes removed) | %s | %s |\n' "$DOWN" "$DOWN_NOTE"
 
   volumes=$(docker volume ls -q --filter "label=com.docker.compose.project=$PROJECT" 2>/dev/null)
   if [ -n "$volumes" ]; then
-    printf '\nVolumes left behind (remove them yourself if unwanted):\n%s\n' "$volumes"
+    printf '\nVolumes left behind (remove each with "docker volume rm NAME"):\n%s\n' "$volumes"
   fi
 
   if [ "$UP $HEALTH $PG $DOWN" = "PASS PASS PASS PASS" ]; then exit 0; fi
