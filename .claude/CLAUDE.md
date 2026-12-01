@@ -1,0 +1,37 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Project
+
+A visit counter: a deliberately minimal mock backend for DevOps practice. It is plain CommonJS on Node.js 24 or newer, with `pg` as the only dependency. [README.md](../README.md) documents the configuration, endpoints and runtime behavior that operators rely on, so update it when any of these change.
+
+## Commands
+
+```bash
+npm ci                      # install dependencies
+npm test                    # run all tests (no database needed)
+node --test test/app.test.js                       # run one test file
+node --test --test-name-pattern="database outage"  # run tests with matching names
+npm run migrate             # create the table; safe to run again
+npm start                   # start the server
+```
+
+There is no build step or linter.
+
+`npm start` and `npm run migrate` load `.env` if it exists, and variables already in the environment take priority. `node src/server.js` does not load `.env`.
+
+## Architecture
+
+- [src/server.js](../src/server.js) and [src/migrate.js](../src/migrate.js) are the two entry points. Both read the environment through [src/config.js](../src/config.js) and build the database object with `createDb()`. `server.js` also handles the process lifecycle, including graceful shutdown.
+- [src/app.js](../src/app.js): `createApp(db, { hostname, logger })` returns an `http.Server` that is not yet listening. It does not import `pg` or read the environment. Routes are GET only, and any error thrown by a handler is logged and returned as `503 database unavailable`.
+- [src/db.js](../src/db.js) contains all the SQL, including the schema in `migrate()`.
+
+The tests replace the database with `fakeDb()` in [test/app.test.js](../test/app.test.js). If the methods that `app.js` calls on `db` change, update the fake too. No test runs `db.js`, `server.js` or `migrate.js`, so a passing test run does not verify SQL, startup or shutdown. Check those changes against a real PostgreSQL instance.
+
+## Behavior to preserve
+
+- Migration is a separate deployment step. The app never creates the table itself.
+- The app starts and keeps running during a database outage. `/healthz` never queries the database, while `/readyz` checks that the database is reachable and the table exists.
+- Only `GET /` records a visit.
+- Configuration error messages must not include `DATABASE_URL`, because it contains the password.
