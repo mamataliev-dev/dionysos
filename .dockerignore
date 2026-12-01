@@ -1,0 +1,13 @@
+*
+
+!package.json
+!package-lock.json
+!src
+
+**/.npmrc
+**/.env
+**/.env.*
+**/*.pem
+**/*.key
+**/*.md
+**/.DS_Store
