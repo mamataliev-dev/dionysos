@@ -28,6 +28,35 @@ npm start            # start the server
 
 Run the migration before sending traffic to the app. The app does not create the table itself. Run one migration at a time, as its own step, not once per app instance.
 
+## Docker
+
+Docker Compose runs the whole local stack, so you do not need to install Node.js or PostgreSQL. Run these from the project root.
+
+```bash
+docker compose up --build --wait   # start, then open http://127.0.0.1:8080
+docker compose logs -f app         # follow the app logs
+docker compose run --rm migrate    # run the migration again
+docker compose down                # stop; the database volume is kept
+```
+
+| Service | Role |
+|---|---|
+| `nginx` | Reverse proxy, and the only service with a published port (loopback only) |
+| `app` | The visit counter, on port 3000 inside the Compose network |
+| `migrate` | Runs the migration once and exits; `app` starts only if it succeeds |
+| `db` | PostgreSQL, with data in the `db-data` volume |
+
+Both settings are optional. Compose reads them from your environment or `.env`. It sets `DATABASE_URL` and `PORT` for the containers itself, so the values of those two in `.env` are not used.
+
+| Variable | Default | Description |
+|---|---|---|
+| `HTTP_PORT` | `8080` | Host port for nginx |
+| `POSTGRES_PASSWORD` | `apppass` | Database password, for local development only. Use only letters, digits, `-` and `_`. It takes effect only when the database volume is first created. |
+
+`app` runs with `node --watch` and mounts `src/`, so it restarts when the source changes. Rebuild after changing dependencies. Restart `nginx` (`docker compose restart nginx`) after changing `nginx/default.conf`.
+
+On its own, the image runs `node src/server.js` as a non-root user and needs `DATABASE_URL`. To migrate with the same image, run `node src/migrate.js`.
+
 ## Endpoints
 
 | Route | Success | Failure | Use |
