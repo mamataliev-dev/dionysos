@@ -69,5 +69,5 @@ Desktop.ini
 *.swp
 *.swo
 *~
-# Database backups
+
 backups/
