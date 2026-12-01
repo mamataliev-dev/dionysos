@@ -1,0 +1,18 @@
+{
+  "name": "visit-counter",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Mock backend for DevOps practice: counts page visits in PostgreSQL",
+  "main": "src/server.js",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "node --env-file-if-exists=.env src/server.js",
+    "migrate": "node --env-file-if-exists=.env src/migrate.js",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "pg": "^8.23.1"
+  }
+}
