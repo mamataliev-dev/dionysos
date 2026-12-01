@@ -1,0 +1,8 @@
+node_modules/
+dist/
+build/
+.next/
+vendor/
+__pycache__/
+*.min.*
+*.lock
