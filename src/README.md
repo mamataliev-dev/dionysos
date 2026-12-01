@@ -61,6 +61,17 @@ Both settings are optional. Compose reads them from your environment or `.env`. 
 
 On its own, the image runs `node src/server.js` as a non-root user and needs `DATABASE_URL`. To migrate with the same image, run `node src/migrate.js`.
 
+## Backup and restore
+
+`scripts/db-backup.sh` dumps the database to a gzip-compressed SQL file and restores it. Run it from any directory.
+
+```bash
+scripts/db-backup.sh backup [FILE]          # default: backups/counters-<timestamp>.sql.gz
+scripts/db-backup.sh restore FILE [--yes]   # replaces the existing data; asks first unless --yes
+```
+
+By default it runs `pg_dump` and `psql` inside the Compose `db` service, using that container's `POSTGRES_USER` and `POSTGRES_DB`. If `DATABASE_URL` is set in the environment (`.env` is not read), it uses the `pg_dump` and `psql` on your machine instead; their version must be at least the server's (PostgreSQL 18 for the Compose stack). Backup files are readable by the owner only, and `backups/` is git-ignored. A restore runs in one transaction, so a failed restore leaves the database unchanged.
+
 ## Endpoints
 
 | Route | Success | Failure | Use |
