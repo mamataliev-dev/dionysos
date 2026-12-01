@@ -19,21 +19,26 @@ function createDb(connectionString) {
   return {
     async migrate() {
       await pool.query(`
-        CREATE TABLE IF NOT EXISTS visits (
-          id BIGSERIAL PRIMARY KEY,
-          visited_at TIMESTAMPTZ NOT NULL DEFAULT now()
+        CREATE TABLE IF NOT EXISTS counters (
+          username TEXT PRIMARY KEY,
+          count BIGINT NOT NULL
         )
       `);
     },
 
-    async recordVisit() {
-      await pool.query('INSERT INTO visits DEFAULT VALUES');
-      const { rows } = await pool.query('SELECT count(*) AS total FROM visits');
-      return Number(rows[0].total);
+    // A single statement, so concurrent requests cannot lose an increment.
+    async incrementCounter(username) {
+      const { rows } = await pool.query(
+        `INSERT INTO counters (username, count) VALUES ($1, 1)
+         ON CONFLICT (username) DO UPDATE SET count = counters.count + 1
+         RETURNING count`,
+        [username],
+      );
+      return Number(rows[0].count);
     },
 
     async checkReady() {
-      await pool.query('SELECT 1 FROM visits LIMIT 1');
+      await pool.query('SELECT 1 FROM counters LIMIT 1');
     },
 
     async close() {
