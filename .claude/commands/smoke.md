@@ -25,7 +25,7 @@ From the project root:
 .claude/scripts/smoke.sh <compose-file> <nginx-service> <nginx-container-port> <health-path> <postgres-service>
 ```
 
-Use a Bash timeout of 600000 ms. The script uses the project name `smoke-$RANDOM`, runs `up --build --wait`, checks the health endpoint and `pg_isready`, and always runs `down` without `-v`. Cleanup also removes the images built for that run.
+Use a Bash timeout of 600000 ms. The script uses the project name `smoke-$RANDOM`, runs `up --build --wait`, checks the health endpoint and `pg_isready`, and always runs `down --volumes`. Cleanup also removes that run's volumes and the images built for it.
 
 ## 3. Report
 
@@ -33,5 +33,5 @@ Show the pass/fail table exactly as printed. For a failure, give the likely caus
 
 - If the script refused to start (exit status 2), report why and do not work around it.
 - If cleanup failed, say so first and give the command from the table.
-- If volumes were left behind, list them. Do not remove them; volume removal is blocked on purpose.
+- If volumes were left behind, list them and remove each by name with `docker volume rm <name>`. Only remove names that start with this run's project name.
 - Do not edit project files to make the test pass unless the user asks.

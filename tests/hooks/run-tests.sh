@@ -118,6 +118,44 @@ cmd deny 'docker volume prune'
 cmd deny 'docker image prune -a'
 cmd deny 'docker image prune --force'
 cmd deny 'docker container prune -f'
+cmd deny 'docker container prune'
+cmd deny 'docker network prune'
+
+section "block-destructive: removing disposable Docker resources"
+cmd allow 'docker volume rm smoke-9398_db-data'
+cmd allow 'docker volume remove -f mock-data test_data'
+cmd allow 'docker rmi smoke-12-app smoke-12-migrate:latest'
+cmd allow 'docker image rm -f test-app:dev'
+cmd allow 'docker rm -fv test-db-1'
+cmd allow 'docker container rm mock_api'
+cmd allow 'docker network rm smoke-12_default'
+cmd allow 'docker volume rm --help'
+cmd allow 'docker volume rm smoke-1_db-data 2>/dev/null'
+cmd deny 'docker volume rm deploy_pgdata'
+cmd deny 'docker volume rm ci_cd_test_mongo_data'
+cmd deny 'docker volume rm smoke-1_db-data deploy_pgdata'
+cmd deny 'docker volume rm -- deploy_pgdata'
+cmd deny 'docker volume rm testdata'
+cmd deny 'docker volume rm test-'
+cmd deny 'docker volume rm'
+cmd deny 'docker volume rm smoke-*'
+cmd deny 'docker volume rm "smoke-1 deploy_pgdata"'
+cmd deny 'docker volume rm smoke-{1,2}'
+cmd deny 'docker volume rm test-$NAME'
+cmd deny 'docker volume rm $(docker volume ls -q)'
+cmd deny 'docker volume rm smoke-1 `cat names`'
+cmd deny 'docker volume ls -q | xargs docker volume rm'
+cmd deny 'docker volume ls -q | xargs docker volume rm smoke-1_db-data'
+cmd deny 'find . -exec docker volume rm {} +'
+cmd deny 'docker rmi postgres:18-alpine'
+cmd deny 'docker rmi 84eb673a845f'
+cmd deny 'docker rmi myorg/test-app'
+cmd deny 'docker rmi app:test-1'
+cmd deny 'docker image remove visit-counter'
+cmd deny 'docker rm -f murmur-demo-db-1'
+cmd deny 'docker container rm minikube'
+cmd deny 'docker network rm minikube'
+cmd deny 'sh -c "docker rm -f prod-db"'
 
 section "block-destructive: rm"
 cmd allow 'rm file.txt'
@@ -647,6 +685,7 @@ case "$*" in
   *" port "*) echo "0.0.0.0:49152" ;;
   *pg_isready*) [ "${STUB_FAIL:-}" = pg ] && exit 2 ;;
   *" down "*) [ "${STUB_FAIL:-}" = down ] && exit 1 ;;
+  "volume ls"*) [ "${STUB_FAIL:-}" = leftover ] && echo smoke-1_db-data ;;
 esac
 exit 0
 EOF
@@ -669,9 +708,9 @@ smoke() {
     bad "$label" "exit $status, wanted $want: $out"
   elif ! printf '%s' "$out" | grep -qF -e "$text"; then
     bad "$label" "output lacks '$text': $out"
-  elif grep -E ' down( |$)' "$STUB_LOG" | grep -qE -e '(^| )(-v|--volumes)( |$)'; then
-    bad "$label" "down was called with volume removal"
-  elif [ "$down" = down ] && ! grep -qE -e '-p smoke-[0-9]+ .* down --remove-orphans' "$STUB_LOG"; then
+  elif grep -E ' down( |$)' "$STUB_LOG" | grep -qvE -e '-p smoke-[0-9]+ '; then
+    bad "$label" "down was called outside the throwaway project"
+  elif [ "$down" = down ] && ! grep -qE -e '-p smoke-[0-9]+ .* down --remove-orphans --volumes' "$STUB_LOG"; then
     bad "$label" "down was not called"
   elif [ "$down" = no-down ] && grep -qE ' (up|down) ' "$STUB_LOG"; then
     bad "$label" "the stack should not have been touched"
@@ -684,8 +723,9 @@ smoke 'all checks pass' 0 '| pg_isready in db | PASS |' down
 smoke 'unhealthy endpoint fails and cleans up' 1 'HTTP 502' down STUB_HTTP=502
 smoke 'pg_isready failure cleans up' 1 '| pg_isready in db | FAIL |' down STUB_FAIL=pg
 smoke 'failed up skips checks and cleans up' 1 '| pg_isready in db | SKIP |' down STUB_FAIL=up
-smoke 'interrupt still cleans up' 1 'compose down (volumes kept) | PASS' down STUB_FAIL=interrupt
-smoke 'failed down is reported' 1 'compose down (volumes kept) | FAIL' down STUB_FAIL=down
+smoke 'interrupt still cleans up' 1 'compose down (volumes removed) | PASS' down STUB_FAIL=interrupt
+smoke 'failed down is reported' 1 'compose down (volumes removed) | FAIL' down STUB_FAIL=down
+smoke 'leftover volumes are listed' 0 'docker volume rm NAME"):' down STUB_FAIL=leftover
 smoke 'env file errors are withheld' 1 'Output withheld' down STUB_FAIL=envfile
 smoke 'remote DOCKER_HOST is refused' 2 'not local' no-down DOCKER_HOST=tcp://10.0.0.5:2375
 smoke 'remote context is refused' 2 'not a local socket' no-down STUB_ENDPOINT=ssh://user@host

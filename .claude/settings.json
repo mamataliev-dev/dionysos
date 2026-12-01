@@ -7,7 +7,6 @@
       "Bash(docker-compose down -v *)",
       "Bash(docker-compose down --volumes *)",
       "Bash(docker system prune *)",
-      "Bash(docker volume rm *)",
       "Bash(docker volume prune *)",
       "Bash(docker context use *)",
       "Bash(docker -H *)",

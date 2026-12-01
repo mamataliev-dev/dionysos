@@ -30,7 +30,15 @@ A missing linter produces a one-line skip notice. To install them: `brew install
 
 The Compose check adds `--env-file /dev/null` so `.env` is not used for interpolation. Error text about env files is withheld, because Compose quotes the bad line.
 
-`/smoke` (`../commands/smoke.md`, `../scripts/smoke.sh`) is a manual command, not a hook. It refuses to run against a non-local daemon, or when the Compose file has a fixed `container_name` or volumes shared across projects. Cleanup runs `down --remove-orphans --rmi local`, which also removes the images built for that run. It never passes `-v`, so named volumes from each run stay behind and are listed.
+`/smoke` (`../commands/smoke.md`, `../scripts/smoke.sh`) is a manual command, not a hook. It refuses to run against a non-local daemon, or when the Compose file has a fixed `container_name` or volumes shared across projects. Cleanup runs `down --remove-orphans --volumes --rmi local`, which removes that run's containers, network, volumes and built images. Any volume still left is listed.
+
+## Removing Docker resources
+
+`docker rm`, `rmi`, `image rm`, `container rm`, `volume rm` and `network rm` are allowed only if **every** target is written literally and starts with `smoke-`, `mock-` or `test-` (or the same with `_`). Image names may have a tag, but no registry or namespace. IDs, variables, globs, substitutions and names added by `xargs` are blocked. The rule trusts the name, so do not use these prefixes for data you want to keep.
+
+`docker volume prune`, `network prune`, `container prune` and `system prune` are always blocked. `compose down -v` stays blocked too, because it could delete the development database; remove a leftover test volume by name instead.
+
+`settings.json` has no deny rule for `docker volume rm`, because a deny rule would override the hook. The hook is the only automatic check for it.
 
 ## Blocked beyond the original list
 
@@ -43,7 +51,7 @@ The Compose check adds `--env-file /dev/null` so `.env` is not used for interpol
 
 - Any command that runs a SQL client and has the word `drop` or `truncate` anywhere, even in a string literal.
 - `credentials*` matches source files such as `credentials.js`. `*.key` and `id_rsa*` also match public or harmless files.
-- `docker volume rm` is blocked even for your own throwaway volumes.
+- Removing your own resources by ID, or under another name, is blocked.
 - A command that only mentions a secret file name as an argument to a reading tool, such as `diff a.key b.key`.
 
 ## Known gaps
@@ -59,7 +67,7 @@ The Compose check adds `--env-file /dev/null` so `.env` is not used for interpol
 - A current Docker context that already points to a remote daemon. Only `/smoke` checks it.
 
 **Commands without a rule**
-- Other ways to delete: `find -delete`, `git clean -fdx`, `git reset --hard`, `docker compose rm -v`, `docker rm -v`, `DELETE FROM`.
+- Other ways to delete: `find -delete`, `git clean -fdx`, `git reset --hard`, `docker compose rm -v`, `docker compose down --rmi all`, `docker buildx rm`, `DELETE FROM`.
 - Other remote access: `ssh`, `curl` to a remote API, `gh` (including merging a pull request into main), `docker push`, `npm publish`, `gcloud`, `az`. `scp` and `rsync` are blocked only when they read a secret file.
 
 **Other ways to see secrets**

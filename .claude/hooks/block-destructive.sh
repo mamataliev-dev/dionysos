@@ -15,6 +15,10 @@ MAX_DEPTH=5
 
 SQL_CLIENT=0
 BRANCH_UNSURE=0
+VIA_XARGS=0
+
+# Docker resources the agent may remove: names that mark them as throwaway.
+DISPOSABLE='^(smoke|mock|test)[-_][A-Za-z0-9_.-]+'
 
 # --- helpers -----------------------------------------------------------------
 
@@ -212,6 +216,29 @@ check_git() {
   esac
 }
 
+# check_removal KIND ARG...: every target of a Docker removal command must be a
+# literal disposable name. IDs, variables, globs and substitutions do not match.
+check_removal() {
+  local kind=$1 pattern="$DISPOSABLE\$" arg names=0 options=1
+  shift
+  [ "$kind" = image ] && pattern="$DISPOSABLE(:[A-Za-z0-9_.-]+)?\$"
+  local hint="Only names starting with smoke-, mock- or test- (or with '_') may be removed, written literally. Ask the user to remove anything else."
+
+  [ "$VIA_XARGS" -eq 0 ] || deny "xargs adds $kind names that cannot be checked. $hint"
+  for arg in "$@"; do
+    if [ "$options" -eq 1 ]; then
+      case "$arg" in
+        --help) return 0 ;;
+        --) options=0; continue ;;
+        -*) continue ;;
+      esac
+    fi
+    [[ "$arg" =~ $pattern ]] || deny "removing Docker $kind '$arg' is not allowed. $hint"
+    names=$((names + 1))
+  done
+  [ "$names" -gt 0 ] || deny "cannot tell which Docker $kind would be removed. $hint"
+}
+
 # 'docker exec/run' and 'compose exec/run': find the command run in the
 # container. Option parsing differs per subcommand, so look for the first word
 # that names a command this hook has a rule for.
@@ -298,12 +325,20 @@ check_docker() {
     system)
       [ "$sub" = prune ] && deny "'docker system prune' removes resources from every project. Use 'docker compose down' for this stack."
       ;;
-    volume)
+    rm) check_removal container "$@" ;;
+    rmi) check_removal image "$@" ;;
+    volume | network)
       case "$sub" in
-        rm | remove | prune) deny "removing Docker volumes deletes data. Inspect with 'docker volume ls' and ask the user to remove volumes." ;;
+        rm | remove) shift; check_removal "$group" "$@" ;;
+        prune) deny "'docker $group prune' removes other projects' resources. Remove disposable ones by name with 'docker $group rm'." ;;
       esac
       ;;
     image | container)
+      case "$sub" in
+        rm | remove) shift; check_removal "$group" "$@"; return 0 ;;
+      esac
+      [ "$group:$sub" = container:prune ] &&
+        deny "'docker container prune' removes other projects' containers. Remove disposable ones by name with 'docker rm'."
       if [ "$sub" = prune ]; then
         for arg in "$@"; do
           case "$arg" in
@@ -364,6 +399,7 @@ check_command() {
   local depth=$1
   shift
   local cmd word opt
+  VIA_XARGS=0
 
   # Strip assignments, shell keywords and wrapper programs.
   while [ $# -gt 0 ]; do
@@ -385,6 +421,7 @@ check_command() {
         ;;
       sudo | doas | env | nice | ionice | stdbuf | time | timeout | gtimeout | xargs | exec | caffeinate)
         shift
+        [ "$cmd" = xargs ] && VIA_XARGS=1
         while [ $# -gt 0 ]; do
           opt=$1
           case "$cmd:$opt" in
