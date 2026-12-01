@@ -9,20 +9,19 @@ const { loadDatabaseUrl, loadPort } = require('../src/config');
 const silentLogger = { error() {} };
 
 function fakeDb({ available = true } = {}) {
-  let visits = 0;
+  const counters = new Map();
   const assertAvailable = () => {
     if (!available) {
       throw new Error('connection refused');
     }
   };
   return {
-    get visits() {
-      return visits;
-    },
-    async recordVisit() {
+    counters,
+    async incrementCounter(username) {
       assertAvailable();
-      visits += 1;
-      return visits;
+      const count = (counters.get(username) ?? 0) + 1;
+      counters.set(username, count);
+      return count;
     },
     async checkReady() {
       assertAvailable();
@@ -37,16 +36,38 @@ async function startApp(t, db) {
   return `http://127.0.0.1:${server.address().port}`;
 }
 
-test('GET / records each visit and shows the total and hostname', async (t) => {
+test('GET / counts each user separately and shows the count and hostname', async (t) => {
   const url = await startApp(t, fakeDb());
 
-  await fetch(url);
-  const res = await fetch(url);
+  await fetch(`${url}/?user=alice`);
+  await fetch(`${url}/?user=bob`);
+  const res = await fetch(`${url}/?user=alice`);
   const body = await res.text();
 
   assert.equal(res.status, 200);
-  assert.match(body, /Total visits: <strong>2<\/strong>/);
+  assert.match(body, /User: alice/);
+  assert.match(body, /Your visits: <strong>2<\/strong>/);
   assert.match(body, /Served by: test-host/);
+});
+
+test('GET / without a user counts as guest', async (t) => {
+  const db = fakeDb();
+  const url = await startApp(t, db);
+
+  await fetch(url);
+
+  assert.deepEqual([...db.counters], [['guest', 1]]);
+});
+
+test('GET / rejects an invalid user without counting it', async (t) => {
+  const db = fakeDb();
+  const url = await startApp(t, db);
+
+  for (const user of ['', 'a'.repeat(33), '<script>', 'a b']) {
+    const res = await fetch(`${url}/?user=${encodeURIComponent(user)}`);
+    assert.equal(res.status, 400);
+  }
+  assert.equal(db.counters.size, 0);
 });
 
 test('health checks and unknown routes do not count as visits', async (t) => {
@@ -57,7 +78,7 @@ test('health checks and unknown routes do not count as visits', async (t) => {
   assert.equal((await fetch(`${url}/readyz`)).status, 200);
   assert.equal((await fetch(`${url}/favicon.ico`)).status, 404);
   assert.equal((await fetch(url, { method: 'HEAD' })).status, 404);
-  assert.equal(db.visits, 0);
+  assert.equal(db.counters.size, 0);
 });
 
 test('database outage: app stays alive but is not ready', async (t) => {

@@ -1,6 +1,10 @@
 # Visit counter
 
-A minimal mock backend for DevOps practice. Each load of the page is saved in PostgreSQL, and the page shows the total.
+A minimal mock backend for DevOps practice. It keeps one counter per user in PostgreSQL. Each load of the page adds 1 to that user's counter and shows it.
+
+The user comes from the URL: `/?user=alice`. Without `user`, the visit counts for `guest`. A name is 1 to 32 letters, digits, `-` or `_`, and is case-sensitive. There is no authentication, so anyone can increment any user's counter.
+
+All data is in one table, `counters`, with one row per user: `username` (primary key) and `count`.
 
 ## Requirements
 
@@ -61,11 +65,11 @@ On its own, the image runs `node src/server.js` as a non-root user and needs `DA
 
 | Route | Success | Failure | Use |
 |---|---|---|---|
-| `GET /` | 200, records a visit | 503 | The page: total visits and the hostname that served it |
+| `GET /?user=NAME` | 200, adds 1 to the user's counter | 400 (invalid name), 503 | The page: the user, their count and the hostname that served it |
 | `GET /healthz` | 200 | none | Liveness: the process is running; does not query the database |
 | `GET /readyz` | 200 | 503 | Readiness: the database is reachable and the table exists |
 
-All other requests return 404. Only `GET /` counts as a visit.
+All other requests return 404. Only `GET /` with a valid name changes a counter.
 
 ## Runtime behavior
 
