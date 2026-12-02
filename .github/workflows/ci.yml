@@ -1,0 +1,169 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  # Never cancel runs on main, so every commit there gets a verdict.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  build-and-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: appuser
+          POSTGRES_PASSWORD: ci-password
+          POSTGRES_DB: appdb
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U appuser -d appdb"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      IMAGE: visit-counter:ci
+      DATABASE_URL: postgresql://appuser:ci-password@localhost:5432/appdb
+
+    steps:
+      - name: Check out code
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run unit tests
+        run: npm test
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+
+      - name: Build image
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        with:
+          context: .
+          load: true
+          push: false
+          tags: ${{ env.IMAGE }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Run migration
+        run: docker run --rm --network host -e DATABASE_URL "$IMAGE" node src/migrate.js
+
+      - name: Start the application
+        run: |
+          docker run -d --name app --network host \
+            -e DATABASE_URL -e PORT=3000 \
+            "$IMAGE"
+
+      - name: Check that the application responds
+        run: |
+          base=http://127.0.0.1:3000
+
+          # Wait up to 30s for the app, and fail early if the container died.
+          up=false
+          for _ in $(seq 1 30); do
+            if [ "$(docker inspect -f '{{.State.Running}}' app)" != true ]; then
+              echo "::error::app container exited during startup"
+              exit 1
+            fi
+            if curl -fsS "$base/healthz" >/dev/null 2>&1; then up=true; break; fi
+            sleep 1
+          done
+          if [ "$up" != true ]; then
+            echo "::error::/healthz did not respond within 30s"
+            exit 1
+          fi
+          curl -fsS "$base/readyz"
+
+          # Pull the count out of the page without depending on exact markup.
+          count() {
+            local body n
+            body=$(curl -fsS "$base/?user=ci") || return 1
+            n=$(printf '%s' "$body" | grep -oE '<strong[^>]*>[0-9]+</strong>' | grep -oE '[0-9]+' | head -n1)
+            if [ -z "$n" ]; then
+              echo "could not find a count in response:" >&2
+              printf '%s\n' "$body" >&2
+              return 1
+            fi
+            echo "$n"
+          }
+
+          # A visit must be counted: each request returns one more than the last.
+          first=$(count)
+          second=$(count)
+          echo "first=$first second=$second"
+          test "$second" -eq $((first + 1))
+
+          # An invalid user name is rejected and must not change any counter.
+          status=$(curl -s -o /dev/null -w '%{http_code}' "$base/?user=bad%20name")
+          test "$status" = 400
+          third=$(count)
+          echo "third=$third"
+          test "$third" -eq $((second + 1))
+
+      - name: Check that migration is safe to run twice
+        run: docker run --rm --network host -e DATABASE_URL "$IMAGE" node src/migrate.js
+
+      - name: Check behaviour during a database outage
+        run: |
+          base=http://127.0.0.1:3000
+          db=$(docker ps -q --filter "ancestor=postgres:18-alpine")
+          test -n "$db"
+
+          docker stop "$db"
+
+          # /healthz never touches the database; /readyz must report not ready.
+          test "$(curl -s -o /dev/null -w '%{http_code}' "$base/healthz")" = 200
+          ready=000
+          for _ in $(seq 1 15); do
+            ready=$(curl -s -o /dev/null -w '%{http_code}' "$base/readyz")
+            [ "$ready" = 503 ] && break
+            sleep 1
+          done
+          test "$ready" = 503
+          test "$(docker inspect -f '{{.State.Running}}' app)" = true
+
+          # The app keeps running and recovers once the database is back.
+          docker start "$db"
+          ready=000
+          for _ in $(seq 1 30); do
+            ready=$(curl -s -o /dev/null -w '%{http_code}' "$base/readyz")
+            [ "$ready" = 200 ] && break
+            sleep 1
+          done
+          test "$ready" = 200
+
+      - name: Check graceful shutdown
+        run: |
+          docker stop --time 20 app
+          code=$(docker inspect -f '{{.State.ExitCode}}' app)
+          echo "exit code: $code"
+          test "$code" = 0
+
+      - name: Smoke-test the Compose stack
+        run: .claude/scripts/smoke.sh docker-compose.yml nginx 80 /healthz db
+
+      - name: Show application logs on failure
+        if: failure()
+        run: docker logs app || true
