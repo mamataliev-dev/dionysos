@@ -1,0 +1,89 @@
+# Visit Counter
+
+A deliberately minimal mock backend for DevOps practice. It counts page visits per user in PostgreSQL. This is a test project: the app is small on purpose, and the point is the delivery pipeline around it (containers, CI, backups).
+
+## How to launch
+
+### Option 1: Docker Compose (recommended)
+
+Needs Docker with Compose. Starts nginx, the app, a one-shot migration and PostgreSQL.
+
+```bash
+docker compose up -d --build
+curl "http://127.0.0.1:8080/?user=alice"   # counts a visit
+curl http://127.0.0.1:8080/healthz         # liveness, never touches the database
+curl http://127.0.0.1:8080/readyz          # readiness: database reachable and table exists
+docker compose down                        # stop (add -v to also delete the database volume)
+```
+
+Optional variables: `HTTP_PORT` (host port, default `8080`) and `POSTGRES_PASSWORD` (default `apppass`, change it outside local testing).
+
+### Option 2: Run locally with Node.js
+
+Needs Node.js 24 or newer and a running PostgreSQL.
+
+```bash
+npm ci
+cp .env.example .env      # then set DATABASE_URL (and optionally PORT)
+npm run migrate           # creates the table; safe to run again
+npm start                 # listens on PORT (default 3000)
+```
+
+`npm start` and `npm run migrate` read `.env`. Variables already in the environment take priority. `node src/server.js` does not read `.env`.
+
+### Configuration
+
+| Variable       | Required | Default | Description                    |
+| -------------- | -------- | ------- | ------------------------------ |
+| `DATABASE_URL` | yes      | -       | PostgreSQL connection URL      |
+| `PORT`         | no       | `3000`  | HTTP port the app listens on   |
+
+### Tests
+
+```bash
+npm test    # unit tests, no database needed
+```
+
+### Backup and restore
+
+```bash
+scripts/db-backup.sh backup [FILE]         # gzip-compressed SQL, default: backups/counters-<timestamp>.sql.gz
+scripts/db-backup.sh restore FILE [--yes]  # replaces the tables in one transaction
+```
+
+With `DATABASE_URL` set it uses local `pg_dump`/`psql`. Otherwise it uses the `db` service of the Compose stack (start it with `docker compose up -d db`).
+
+## Behavior
+
+- `GET /?user=NAME` with a valid name increments that user's counter and shows the count. An invalid name returns `400` and changes nothing.
+- `GET /healthz` always answers without querying the database.
+- `GET /readyz` returns `503` when the database is down or the table is missing.
+- During a database outage the app keeps running and returns `503 database unavailable` on database-backed routes. It recovers on its own when the database comes back.
+- Migration is a separate step. The app never creates the table itself.
+- The app shuts down gracefully (exit code 0) on a stop signal.
+
+## What's done
+
+- [x] HTTP app on plain Node.js (`pg` is the only dependency), GET routes only
+- [x] A counter per user, stored in a single `counters` table
+- [x] Separate migration command, safe to run repeatedly
+- [x] `/healthz` and `/readyz` endpoints, and graceful shutdown
+- [x] Unit tests with a fake database (`npm test`)
+- [x] Dockerfile and a Docker Compose stack: nginx, app, migrate, PostgreSQL 18, with health checks
+- [x] Database backup and restore script
+- [x] GitHub Actions CI: tests, image build, migration (run twice), HTTP checks, database outage and recovery, graceful shutdown, Compose smoke test
+- [x] Dependabot for GitHub Actions
+
+## Project layout
+
+```
+src/server.js     entry point: server and shutdown
+src/migrate.js    entry point: creates the table
+src/app.js        routes and error handling
+src/db.js         all SQL
+src/config.js     environment configuration
+test/             unit tests
+nginx/            reverse proxy config
+scripts/          backup and restore script
+.github/          CI workflow
+```
