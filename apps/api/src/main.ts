@@ -14,7 +14,7 @@ async function main(): Promise<void> {
   const app = await NestFactory.create(AppModule, { bufferLogs: true, abortOnError: false });
   const logger = app.get(Logger);
   app.useLogger(logger);
-  configureApp(app);
+  configureApp(app, { docs: config.docsEnabled });
 
   // SIGTERM and SIGINT close the app, which closes the database pool.
   app.enableShutdownHooks();
