@@ -121,10 +121,12 @@ The Next.js frontend. So far it has the scaffold, the design tokens from the Fig
 pnpm --filter @dionysos/api start        # the API, on PORT (default 3000)
 pnpm --filter @dionysos/web dev          # http://localhost:3001
 pnpm --filter @dionysos/web test         # Vitest, no API or database needed
+pnpm exec playwright install chromium   # once, from apps/web: downloads the browser the e2e tests use
+pnpm --filter @dionysos/web test:e2e      # Playwright at a phone viewport; needs a migrated database and the API running
 ```
 
 - The browser calls the API on its own origin under `/api`. nginx will route it in production. In development a rewrite in `apps/web/next.config.ts` sends `/api/*` to `API_URL` (default `http://localhost:3000`). Next.js bakes the rewrite into the build, so `API_URL` must be set when running `next build`; changing it at `next start` has no effect. `NEXT_PUBLIC_API_BASE` (default `/api`) changes the path the browser calls and is inlined at build time. Next.js reads `.env` files from `apps/web`, not the repo root, so set these in the environment or in `apps/web/.env.local`.
-- The web app listens on port 3001 so it does not clash with the API.
+- The web app listens on port 3001 so it does not clash with the API. `test:e2e` starts its own dev server on that port, or reuses one that is already running (outside CI). The tests and the readiness check call `/api` through that server, so they use the API it was started with; `API_URL` only applies when Playwright starts the server itself.
 - `http://localhost:3001/preview` is a temporary page that shows every base component in its states, to compare with the Figma Components board. Resize across 768 px to see the bottom sheet become a dialog. It is removed or replaced when the product screens land.
 - Theme tokens (color, type, radius, shadow, tap target) are in `apps/web/src/app/globals.css`. The base components are in `apps/web/src/components/ui/`, and the API client and its error mapping are in `apps/web/src/lib/api/`.
 - A `503`, `502` or `504` response, or a network failure, becomes "Can't reach the server". In development, a plain-text `500` from the rewrite proxy (API not running) counts too. Other `4xx` responses show the server's own message. Anything else shows a generic message, never the server's internal details.
