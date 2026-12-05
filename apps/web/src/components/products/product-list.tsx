@@ -43,7 +43,9 @@ function Balance({ qty }: { qty: number }) {
       )}
     >
       {out && <AlertIcon className="text-danger" aria-hidden="true" />}
-      <span className={cn("text-qty", out ? "text-danger" : "text-text")}>{qty}</span>
+      <span data-testid="balance" className={cn("text-qty", out ? "text-danger" : "text-text")}>
+        {qty}
+      </span>
     </span>
   );
 }
