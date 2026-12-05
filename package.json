@@ -18,7 +18,7 @@
     "legacy:start": "node --env-file-if-exists=.env src/server.js",
     "legacy:migrate": "node --env-file-if-exists=.env src/migrate.js",
     "legacy:test": "node --test \"test/**/*.test.js\"",
-    "prepare": "husky"
+    "prepare": "husky || true"
   },
   "dependencies": {
     "pg": "^8.23.1"

@@ -8,6 +8,7 @@ import { errorMessage, isServerDown, SERVER_DOWN_MESSAGE } from "@/lib/api/error
 import { useProducts } from "@/lib/api/use-products";
 import { useDebouncedValue } from "@/lib/use-debounced-value";
 import { PAGE_SIZE, useIsDesktop } from "@/lib/use-page-size";
+import { AddProductDialog } from "./add-product-dialog";
 import { EmptyState } from "./empty-state";
 import { ListSkeleton } from "./list-skeleton";
 import { NoResults } from "./no-results";
@@ -23,6 +24,7 @@ export function ProductsPage() {
   const isDesktop = useIsDesktop();
   const pageSize = isDesktop === null ? null : isDesktop ? PAGE_SIZE.desktop : PAGE_SIZE.phone;
   const layout = isDesktop ? "table" : "cards";
+  const [addOpen, setAddOpen] = useState(false);
 
   const searchParams = useSearchParams();
   // `input` is what the field shows. `term` follows it after a pause (at once when the field is
@@ -138,7 +140,8 @@ export function ProductsPage() {
 
   return (
     <div className="min-h-screen bg-surface">
-      <TopBar />
+      <TopBar onAddProduct={() => setAddOpen(true)} />
+      <AddProductDialog open={addOpen} onOpenChange={setAddOpen} />
       {showSearch && (
         <div className="sticky top-(--size-topbar) z-10 bg-bg md:static md:bg-transparent">
           <div className="mx-auto w-full max-w-[1100px] px-4 py-3 md:pt-8 md:pb-0">
