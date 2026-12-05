@@ -268,7 +268,9 @@ check_prisma() {
   for arg in "$@"; do
     a=$(lower "$arg")
     if [ -z "$group" ]; then
-      [ "${a##*/}" = prisma ] && group=-
+      # Drop any path prefix and '@version' suffix (prisma@6, prisma@latest).
+      a=${a##*/}
+      [ "${a%%@*}" = prisma ] && group=-
       continue
     fi
     case "$a" in

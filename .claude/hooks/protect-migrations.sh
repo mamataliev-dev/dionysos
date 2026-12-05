@@ -16,8 +16,19 @@ INPUT=$(cat) || deny "could not read the hook input."
 FILE=$(printf '%s' "$INPUT" | jq -er '.tool_input.file_path | strings | select(length > 0)' 2>/dev/null) ||
   deny "could not parse the hook input (expected JSON with a non-empty .tool_input.file_path)."
 
-# Collapse '/./' and '//' so they cannot split the directory name.
-NORMAL=$(printf '%s' "$FILE" | sed -e ':a' -e 's#/\./#/#g' -e 'ta' -e 's#//*#/#g')
+# Collapse '.', '..' and '//' segments so they cannot hide the directory name.
+NORMAL=$(printf '%s' "$FILE" | awk '{
+  abs = (substr($0, 1, 1) == "/"); n = split($0, p, "/"); m = 0
+  for (i = 1; i <= n; i++) {
+    if (p[i] == "" || p[i] == ".") continue
+    if (p[i] == ".." && m > 0 && o[m] != "..") { m--; continue }
+    if (p[i] == ".." && abs) continue
+    o[++m] = p[i]
+  }
+  r = abs ? "/" : ""
+  for (i = 1; i <= m; i++) r = r o[i] (i < m ? "/" : "")
+  print r
+}')
 case "$(lower "$NORMAL")" in
   */prisma/migrations/*) ;;
   *) exit 0 ;;
