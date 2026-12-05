@@ -9,6 +9,7 @@ import { useProducts } from "@/lib/api/use-products";
 import { useDebouncedValue } from "@/lib/use-debounced-value";
 import { PAGE_SIZE, useIsDesktop } from "@/lib/use-page-size";
 import { AddProductDialog } from "./add-product-dialog";
+import { HistoryDialog, type HistoryTarget } from "./history-dialog";
 import { EmptyState } from "./empty-state";
 import { ListSkeleton } from "./list-skeleton";
 import { NoResults } from "./no-results";
@@ -28,6 +29,8 @@ export function ProductsPage() {
   const [addOpen, setAddOpen] = useState(false);
   // The product picked for Receive or Write off, with its balance when it was picked.
   const [stockTarget, setStockTarget] = useState<(StockTarget & { qty: number }) | null>(null);
+
+  const [historyTarget, setHistoryTarget] = useState<HistoryTarget | null>(null);
 
   const searchParams = useSearchParams();
   // `input` is what the field shows. `term` follows it after a pause (at once when the field is
@@ -136,6 +139,7 @@ export function ProductsPage() {
             onAction={(product, kind) =>
               setStockTarget({ sku: product.sku, name: product.name, kind, qty: product.qty })
             }
+            onHistory={(product) => setHistoryTarget({ sku: product.sku, name: product.name })}
           />
         </div>
         <Pagination
@@ -158,6 +162,14 @@ export function ProductsPage() {
           // The balance the list shows now. If the product left the page, the balance when picked.
           stock={data?.items.find((item) => item.sku === stockTarget.sku)?.qty ?? stockTarget.qty}
           onClose={() => setStockTarget(null)}
+        />
+      )}
+      {historyTarget && (
+        <HistoryDialog
+          key={historyTarget.sku}
+          target={historyTarget}
+          stock={data?.items.find((item) => item.sku === historyTarget.sku)?.qty}
+          onClose={() => setHistoryTarget(null)}
         />
       )}
       {showSearch && (
