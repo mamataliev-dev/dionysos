@@ -4,14 +4,13 @@ import type { Page, PageQueryDto } from "../common/pagination";
 import { Prisma } from "../generated/prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
 import type { CreateProductDto, ListProductsQueryDto, MovementDto, ProductDto } from "./dto";
+import { PRODUCT_SELECT, toProductDto } from "./product-row";
 import { bySku, escapeLike, isUniqueViolation } from "./sku";
 
 const SKU_INDEX = "products_sku_lower_key";
 
 /** One snapshot for the count and the page, so the total matches the items. */
 const SNAPSHOT = { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead };
-
-const PRODUCT_SELECT = { sku: true, name: true, qty: true } as const;
 
 @Injectable()
 export class ProductsService {
@@ -21,10 +20,11 @@ export class ProductsService {
     return this.prisma.guard(async () => {
       try {
         // No "does it exist" pre-check: it would race. The unique index on lower(sku) decides.
-        return await this.prisma.product.create({
+        const row = await this.prisma.product.create({
           data: { sku: dto.sku, name: dto.name },
           select: PRODUCT_SELECT,
         });
+        return toProductDto(row);
       } catch (error) {
         if (isUniqueViolation(error, SKU_INDEX)) {
           throw new ConflictException(`A product with SKU ${dto.sku} already exists`);
@@ -60,7 +60,7 @@ export class ProductsService {
         ],
         SNAPSHOT,
       );
-      return { items, total };
+      return { items: items.map(toProductDto), total };
     });
   }
 

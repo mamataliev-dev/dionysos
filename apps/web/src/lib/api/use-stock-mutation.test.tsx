@@ -15,9 +15,10 @@ function setup() {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false, staleTime: 60_000 } },
   });
-  const mug = { sku: "A-100", name: "Кружка белая", qty: 12 };
+  const dates = { createdAt: "2026-12-05T10:00:00.000Z", updatedAt: "2026-12-06T09:30:00.000Z" };
+  const mug = { sku: "A-100", name: "Кружка белая", qty: 12, ...dates };
   client.setQueryData<Page<Product>>(LIST_KEY, {
-    items: [mug, { sku: "A-101", name: "Футболка М", qty: 7 }],
+    items: [mug, { sku: "A-101", name: "Футболка М", qty: 7, ...dates }],
     total: 2,
   });
   client.setQueryData<Page<Product>>(SEARCH_KEY, { items: [mug], total: 1 });
@@ -34,7 +35,15 @@ afterEach(() => vi.unstubAllGlobals());
 
 describe("useStockMutation", () => {
   it("posts to the receive or ship path of the encoded SKU", async () => {
-    const fetchMock = vi.fn(async () => jsonResponse({ sku: "A-100", name: "x", qty: 9 }));
+    const fetchMock = vi.fn(async () =>
+      jsonResponse({
+        sku: "A-100",
+        name: "x",
+        qty: 9,
+        createdAt: "2026-12-05T10:00:00.000Z",
+        updatedAt: "2026-12-06T09:30:00.000Z",
+      }),
+    );
     vi.stubGlobal("fetch", fetchMock);
     const { result } = setup();
 
@@ -165,7 +174,13 @@ describe("useStockMutation", () => {
       "fetch",
       vi.fn(async (_url: string, init?: RequestInit) =>
         init?.method === "POST"
-          ? jsonResponse({ sku: "A-100", name: "Кружка белая", qty: 40 })
+          ? jsonResponse({
+              sku: "A-100",
+              name: "Кружка белая",
+              qty: 40,
+              createdAt: "2026-12-05T10:00:00.000Z",
+              updatedAt: "2026-12-06T09:30:00.000Z",
+            })
           : jsonResponse({ items: [], total: 0 }),
       ),
     );

@@ -32,12 +32,13 @@ test("add a product, then receive and write off", async ({ page }) => {
 
   // Receive 5.
   await card(page, sku)
-    .getByRole("button", { name: `Receive ${name}` })
+    .getByRole("button", { name: `Actions for ${name}` })
     .click();
+  await page.getByRole("menuitem", { name: "Receive" }).click();
   const receive = page.getByRole("dialog", { name: "Receive" });
   await receive.getByLabel("Quantity").fill("5");
   await receive.getByLabel("Reason (optional)").fill("First delivery");
-  await receive.getByRole("button", { name: "Receive 5" }).click();
+  await receive.getByRole("button", { name: "Receive", exact: true }).click();
   await expect(page.getByRole("status").filter({ hasText: `Received 5 · ${sku}` })).toBeVisible();
   await expect(receive).toBeHidden();
   await expect(card(page, sku)).not.toContainText("Out of stock");
@@ -45,11 +46,12 @@ test("add a product, then receive and write off", async ({ page }) => {
 
   // Write off 2.
   await card(page, sku)
-    .getByRole("button", { name: `Write off ${name}` })
+    .getByRole("button", { name: `Actions for ${name}` })
     .click();
+  await page.getByRole("menuitem", { name: "Write off" }).click();
   const writeOff = page.getByRole("dialog", { name: "Write off" });
   await writeOff.getByLabel("Quantity").fill("2");
-  await writeOff.getByRole("button", { name: "Write off 2" }).click();
+  await writeOff.getByRole("button", { name: "Write off", exact: true }).click();
   await expect(
     page.getByRole("status").filter({ hasText: `Written off 2 · ${sku}` }),
   ).toBeVisible();
@@ -70,12 +72,13 @@ test("writing off more than the stock shows the server's message and restores th
 
   // The form allows 3. A second "tab" then takes 2, so the page's balance is stale.
   await card(page, sku)
-    .getByRole("button", { name: `Write off ${name}` })
+    .getByRole("button", { name: `Actions for ${name}` })
     .click();
+  await page.getByRole("menuitem", { name: "Write off" }).click();
   const writeOff = page.getByRole("dialog", { name: "Write off" });
   await writeOff.getByLabel("Quantity").fill("3");
   expect((await request.post(`/api/products/${sku}/ship`, { data: { qty: 2 } })).ok()).toBe(true);
-  await writeOff.getByRole("button", { name: "Write off 3" }).click();
+  await writeOff.getByRole("button", { name: "Write off", exact: true }).click();
 
   // The API refuses with 409. Its message is shown and the balance is the real one again.
   await expect(

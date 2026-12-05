@@ -9,7 +9,13 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(window.location.search),
 }));
 
-type Catalog = Array<{ sku: string; name: string; qty: number }>;
+type Catalog = Array<{
+  sku: string;
+  name: string;
+  qty: number;
+  createdAt: string;
+  updatedAt: string;
+}>;
 
 /** A small API: lists the catalog and creates products, with a 409 for a duplicate SKU. */
 function stubApi(catalog: Catalog, createResponse?: () => Response | Promise<Response>) {
@@ -23,7 +29,12 @@ function stubApi(catalog: Catalog, createResponse?: () => Response | Promise<Res
           409,
         );
       }
-      const product = { ...body, qty: 0 };
+      const product = {
+        ...body,
+        qty: 0,
+        createdAt: "2026-12-05T10:00:00.000Z",
+        updatedAt: "2026-12-06T09:30:00.000Z",
+      };
       catalog.push(product);
       return jsonResponse(product, 201);
     }
@@ -64,7 +75,15 @@ describe.each([
   });
 
   it("opens with the SKU focused and the hint visible", async () => {
-    stubApi([{ sku: "A-100", name: "Кружка белая", qty: 24 }]);
+    stubApi([
+      {
+        sku: "A-100",
+        name: "Кружка белая",
+        qty: 24,
+        createdAt: "2026-12-05T10:00:00.000Z",
+        updatedAt: "2026-12-06T09:30:00.000Z",
+      },
+    ]);
     renderPage();
     const dialog = await openDialog(userEvent.setup());
 
@@ -122,7 +141,15 @@ describe.each([
   });
 
   it("puts the API's message for a duplicate SKU on the SKU field, and lets the user fix it", async () => {
-    const fetchMock = stubApi([{ sku: "A-100", name: "Кружка белая", qty: 24 }]);
+    const fetchMock = stubApi([
+      {
+        sku: "A-100",
+        name: "Кружка белая",
+        qty: 24,
+        createdAt: "2026-12-05T10:00:00.000Z",
+        updatedAt: "2026-12-06T09:30:00.000Z",
+      },
+    ]);
     renderPage();
     const user = userEvent.setup();
     const dialog = await openDialog(user);
@@ -147,7 +174,15 @@ describe.each([
   });
 
   it("trims what it sends, then closes, shows the toast and refetches the list", async () => {
-    const fetchMock = stubApi([{ sku: "A-100", name: "Кружка белая", qty: 24 }]);
+    const fetchMock = stubApi([
+      {
+        sku: "A-100",
+        name: "Кружка белая",
+        qty: 24,
+        createdAt: "2026-12-05T10:00:00.000Z",
+        updatedAt: "2026-12-06T09:30:00.000Z",
+      },
+    ]);
     renderPage();
     const user = userEvent.setup();
     const trigger = await screen.findByRole("button", { name: "Add product" });
@@ -202,7 +237,18 @@ describe.each([
     expect(submit).toHaveAttribute("aria-busy", "true");
     expect(screen.getByRole("dialog")).toBeInTheDocument();
 
-    finish(jsonResponse({ sku: "B-200", name: "Чайник", qty: 0 }, 201));
+    finish(
+      jsonResponse(
+        {
+          sku: "B-200",
+          name: "Чайник",
+          qty: 0,
+          createdAt: "2026-12-05T10:00:00.000Z",
+          updatedAt: "2026-12-06T09:30:00.000Z",
+        },
+        201,
+      ),
+    );
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
 
@@ -211,7 +257,16 @@ describe.each([
     stubApi([], () =>
       down
         ? jsonResponse({ statusCode: 503, message: "database unavailable" }, 503)
-        : jsonResponse({ sku: "B-200", name: "Чайник", qty: 0 }, 201),
+        : jsonResponse(
+            {
+              sku: "B-200",
+              name: "Чайник",
+              qty: 0,
+              createdAt: "2026-12-05T10:00:00.000Z",
+              updatedAt: "2026-12-06T09:30:00.000Z",
+            },
+            201,
+          ),
     );
     renderPage();
     const user = userEvent.setup();

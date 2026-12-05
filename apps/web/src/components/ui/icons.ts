@@ -6,6 +6,7 @@ export {
   ChevronRight as ChevronRightIcon,
   CircleAlert as AlertIcon,
   CircleCheck as CheckIcon,
+  EllipsisVertical as MoreIcon,
   History as HistoryIcon,
   LoaderCircle as LoaderIcon,
   Minus as MinusIcon,

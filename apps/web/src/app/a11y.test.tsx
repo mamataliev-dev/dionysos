@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { axe } from "vitest-axe";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ProductsPage } from "@/components/products/products-page";
-import { jsonResponse, mockViewport } from "@/test-utils";
+import { jsonResponse, mockViewport, pickRowAction } from "@/test-utils";
 import { Providers } from "./providers";
 
 vi.mock("next/navigation", () => ({
@@ -42,8 +42,20 @@ beforeEach(() => {
         ? jsonResponse({ items: movements, total: 2 })
         : jsonResponse({
             items: [
-              { sku: "A-100", name: "Кружка белая", qty: 12 },
-              { sku: "A-101", name: "Ручка гелевая синяя", qty: 0 },
+              {
+                sku: "A-100",
+                name: "Кружка белая",
+                qty: 12,
+                createdAt: "2026-12-05T10:00:00.000Z",
+                updatedAt: "2026-12-06T09:30:00.000Z",
+              },
+              {
+                sku: "A-101",
+                name: "Ручка гелевая синяя",
+                qty: 0,
+                createdAt: "2026-12-05T10:00:00.000Z",
+                updatedAt: "2026-12-06T09:30:00.000Z",
+              },
             ],
             total: 2,
           }),
@@ -86,11 +98,11 @@ describe.each([
     expect((await run(await screen.findByRole("dialog"))).violations).toEqual([]);
     await userEvent.keyboard("{Escape}");
 
-    await userEvent.click(screen.getByRole("button", { name: "Receive Кружка белая" }));
+    await pickRowAction(userEvent.setup(), "Receive", "Кружка белая");
     expect((await run(await screen.findByRole("dialog"))).violations).toEqual([]);
     await userEvent.keyboard("{Escape}");
 
-    await userEvent.click(screen.getByRole("button", { name: "History of Кружка белая" }));
+    await pickRowAction(userEvent.setup(), "History", "Кружка белая");
     await screen.findByText("Damaged");
     expect((await run(screen.getByRole("dialog"))).violations).toEqual([]);
   });

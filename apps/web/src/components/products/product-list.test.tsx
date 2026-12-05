@@ -1,10 +1,24 @@
 import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { formatDate } from "@/lib/format-date";
+import { pickRowAction } from "@/test-utils";
 import { ProductList } from "./product-list";
 
-const mug = { sku: "A-100", name: "Кружка белая", qty: 24 };
-const pen = { sku: "A-102", name: "Ручка гелевая синяя", qty: 0 };
+const mug = {
+  sku: "A-100",
+  name: "Кружка белая",
+  qty: 24,
+  createdAt: "2026-12-05T10:00:00.000Z",
+  updatedAt: "2026-12-06T09:30:00.000Z",
+};
+const pen = {
+  sku: "A-102",
+  name: "Ручка гелевая синяя",
+  qty: 0,
+  createdAt: "2026-12-05T10:00:00.000Z",
+  updatedAt: "2026-12-06T09:30:00.000Z",
+};
 const items = [mug, pen];
 
 describe.each(["table", "cards"] as const)("ProductList as %s", (layout) => {
@@ -29,6 +43,8 @@ it("labels the table columns", () => {
   expect(screen.getAllByRole("columnheader").map((cell) => cell.textContent)).toEqual([
     "SKU",
     "Name",
+    "Created at",
+    "Updated at",
     "In stock",
   ]);
 });
@@ -36,30 +52,76 @@ it("labels the table columns", () => {
 describe.each(["table", "cards"] as const)("ProductList actions as %s", (layout) => {
   it("has no actions unless a handler is given", () => {
     render(<ProductList items={items} layout={layout} />);
-    expect(screen.queryByRole("button", { name: /Receive/ })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Write off/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Actions for/ })).not.toBeInTheDocument();
   });
 
-  it("names each action after its product and reports the pick", async () => {
+  it("puts Receive, Write off and History in one menu per product and reports the pick", async () => {
     const onAction = vi.fn();
-    render(<ProductList items={items} layout={layout} onAction={onAction} />);
+    const onHistory = vi.fn();
+    const user = userEvent.setup();
+    render(<ProductList items={items} layout={layout} onAction={onAction} onHistory={onHistory} />);
 
-    await userEvent.click(screen.getByRole("button", { name: "Receive Кружка белая" }));
-    await userEvent.click(screen.getByRole("button", { name: "Write off Кружка белая" }));
+    expect(screen.queryByRole("button", { name: /^Receive/ })).not.toBeInTheDocument();
+    await pickRowAction(user, "Receive", "Кружка белая");
+    await pickRowAction(user, "Write off", "Кружка белая");
+    await pickRowAction(user, "History", "Кружка белая");
 
     expect(onAction).toHaveBeenNthCalledWith(1, mug, "receive");
     expect(onAction).toHaveBeenNthCalledWith(2, mug, "ship");
+    expect(onHistory).toHaveBeenCalledWith(mug);
   });
 
   it("turns Write off off at zero stock and keeps Receive on", async () => {
     const onAction = vi.fn();
+    const user = userEvent.setup();
     render(<ProductList items={items} layout={layout} onAction={onAction} />);
 
-    const writeOff = screen.getByRole("button", { name: "Write off Ручка гелевая синяя" });
-    expect(writeOff).toBeDisabled();
-    await userEvent.click(writeOff);
+    await user.click(screen.getByRole("button", { name: "Actions for Ручка гелевая синяя" }));
+    const writeOff = await screen.findByRole("menuitem", { name: "Write off" });
+    expect(writeOff).toHaveAttribute("aria-disabled", "true");
+    await user.click(writeOff);
     expect(onAction).not.toHaveBeenCalled();
-    expect(screen.getByRole("button", { name: "Receive Ручка гелевая синяя" })).toBeEnabled();
+    expect(screen.getByRole("menuitem", { name: "Receive" })).not.toHaveAttribute("aria-disabled");
+  });
+});
+
+it("shows when each product was created and last updated", () => {
+  render(<ProductList items={[mug]} layout="table" />);
+  const row = screen.getByText("Кружка белая").closest("tr") as HTMLElement;
+  expect(within(row).getByText(formatDate(mug.createdAt))).toBeInTheDocument();
+  expect(within(row).getByText(formatDate(mug.updatedAt))).toBeInTheDocument();
+});
+
+it("shows the dates on a phone card and no 0 for zero stock", () => {
+  render(<ProductList items={[mug, pen]} layout="cards" />);
+  expect(screen.getAllByText(`Created ${formatDate(mug.createdAt)}`)).toHaveLength(2);
+  expect(screen.getAllByText(`Updated ${formatDate(mug.updatedAt)}`)).toHaveLength(2);
+  const row = screen.getByText("Ручка гелевая синяя").closest("li") as HTMLElement;
+  expect(within(row).getByText("Out of stock")).toBeInTheDocument();
+  expect(within(row).getByTestId("balance")).toHaveClass("sr-only");
+});
+
+describe("ProductList height", () => {
+  it("pads a short table page to seven rows", () => {
+    const { container } = render(<ProductList items={items} layout="table" onAction={vi.fn()} />);
+    expect(container.querySelectorAll("tr[aria-hidden=true]")).toHaveLength(5);
+  });
+
+  it("pads a short cards page to ten", () => {
+    const { container } = render(<ProductList items={items} layout="cards" onAction={vi.fn()} />);
+    expect(container.querySelectorAll("li[aria-hidden=true]")).toHaveLength(8);
+  });
+
+  it("adds no padding to a full table page", () => {
+    const full = Array.from({ length: 7 }, (_, index) => ({
+      sku: `S-${index}`,
+      name: `P${index}`,
+      qty: 1,
+      createdAt: "2026-12-05T10:00:00.000Z",
+      updatedAt: "2026-12-06T09:30:00.000Z",
+    }));
+    const { container } = render(<ProductList items={full} layout="table" onAction={vi.fn()} />);
+    expect(container.querySelector("tr[aria-hidden=true]")).toBeNull();
   });
 });
 
@@ -68,6 +130,8 @@ it("adds an Actions column when there are actions", () => {
   expect(screen.getAllByRole("columnheader").map((cell) => cell.textContent)).toEqual([
     "SKU",
     "Name",
+    "Created at",
+    "Updated at",
     "In stock",
     "Actions",
   ]);

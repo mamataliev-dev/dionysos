@@ -7,9 +7,18 @@ afterEach(() => vi.unstubAllGlobals());
 
 describe("createProduct", () => {
   it("posts the product as JSON and returns the created one", async () => {
-    const fetchMock = vi
-      .fn()
-      .mockResolvedValue(jsonResponse({ sku: "B-200", name: "Чайник", qty: 0 }, 201));
+    const fetchMock = vi.fn().mockResolvedValue(
+      jsonResponse(
+        {
+          sku: "B-200",
+          name: "Чайник",
+          qty: 0,
+          createdAt: "2026-12-05T10:00:00.000Z",
+          updatedAt: "2026-12-06T09:30:00.000Z",
+        },
+        201,
+      ),
+    );
     vi.stubGlobal("fetch", fetchMock);
 
     const product = await createProduct({ sku: "B-200", name: "Чайник" });
@@ -18,7 +27,13 @@ describe("createProduct", () => {
     expect(url).toBe("/api/products");
     expect(init.method).toBe("POST");
     expect(JSON.parse(String(init.body))).toEqual({ sku: "B-200", name: "Чайник" });
-    expect(product).toEqual({ sku: "B-200", name: "Чайник", qty: 0 });
+    expect(product).toEqual({
+      sku: "B-200",
+      name: "Чайник",
+      qty: 0,
+      createdAt: "2026-12-05T10:00:00.000Z",
+      updatedAt: "2026-12-06T09:30:00.000Z",
+    });
   });
 
   it("keeps the status and message of a duplicate SKU", async () => {
@@ -43,17 +58,37 @@ describe("createProduct", () => {
 
 describe("listProducts", () => {
   it("asks for the page and size and returns the parsed page", async () => {
-    const fetchMock = vi
-      .fn()
-      .mockResolvedValue(
-        jsonResponse({ items: [{ sku: "A-100", name: "Кружка белая", qty: 24 }], total: 31 }),
-      );
+    const fetchMock = vi.fn().mockResolvedValue(
+      jsonResponse({
+        items: [
+          {
+            sku: "A-100",
+            name: "Кружка белая",
+            qty: 24,
+            createdAt: "2026-12-05T10:00:00.000Z",
+            updatedAt: "2026-12-06T09:30:00.000Z",
+          },
+        ],
+        total: 31,
+      }),
+    );
     vi.stubGlobal("fetch", fetchMock);
 
     const page = await listProducts({ page: 2, pageSize: 10 });
 
     expect(fetchMock.mock.calls[0]?.[0]).toBe("/api/products?page=2&pageSize=10");
-    expect(page).toEqual({ items: [{ sku: "A-100", name: "Кружка белая", qty: 24 }], total: 31 });
+    expect(page).toEqual({
+      items: [
+        {
+          sku: "A-100",
+          name: "Кружка белая",
+          qty: 24,
+          createdAt: "2026-12-05T10:00:00.000Z",
+          updatedAt: "2026-12-06T09:30:00.000Z",
+        },
+      ],
+      total: 31,
+    });
   });
 
   it("sends the search term, encoded, and leaves it out when empty", async () => {

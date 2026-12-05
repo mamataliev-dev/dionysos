@@ -2,6 +2,12 @@ import { ConflictException, NotFoundException } from "@nestjs/common";
 import { createPrismaFake, prismaError } from "../../test/prisma-fake";
 import { ProductsService } from "./products.service";
 
+const AT = {
+  createdAt: new Date("2026-12-05T10:00:00.000Z"),
+  updatedAt: new Date("2026-12-06T09:30:00.000Z"),
+};
+const AT_JSON = { createdAt: AT.createdAt.toISOString(), updatedAt: AT.updatedAt.toISOString() };
+
 const setup = () => {
   const { fake, prisma } = createPrismaFake();
   return { fake, service: new ProductsService(prisma) };
@@ -11,15 +17,16 @@ describe("ProductsService", () => {
   describe("create", () => {
     it("creates the product as entered and returns sku, name and qty", async () => {
       const { fake, service } = setup();
-      fake.product.create.mockResolvedValue({ sku: "a-100", name: "Mug", qty: 0 });
+      fake.product.create.mockResolvedValue({ sku: "a-100", name: "Mug", qty: 0, ...AT });
       await expect(service.create({ sku: "a-100", name: "Mug" })).resolves.toEqual({
         sku: "a-100",
         name: "Mug",
         qty: 0,
+        ...AT_JSON,
       });
       expect(fake.product.create).toHaveBeenCalledWith({
         data: { sku: "a-100", name: "Mug" },
-        select: { sku: true, name: true, qty: true },
+        select: { id: true, sku: true, name: true, qty: true, createdAt: true, updatedAt: true },
       });
       expect(fake.product.findFirst).not.toHaveBeenCalled(); // no racy pre-check
     });
@@ -47,13 +54,13 @@ describe("ProductsService", () => {
 
     it("lists without a filter, sorted by sku then id, with the total", async () => {
       const { fake, service } = setup();
-      fake.product.findMany.mockResolvedValue([{ sku: "A-1", name: "x", qty: 1 }]);
+      fake.product.findMany.mockResolvedValue([{ sku: "A-1", name: "x", qty: 1, ...AT }]);
       fake.product.count.mockResolvedValue(41);
       const page = await service.list(query({ page: 3, pageSize: 10 }));
-      expect(page).toEqual({ items: [{ sku: "A-1", name: "x", qty: 1 }], total: 41 });
+      expect(page).toEqual({ items: [{ sku: "A-1", name: "x", qty: 1, ...AT_JSON }], total: 41 });
       expect(fake.product.findMany).toHaveBeenCalledWith({
         where: {},
-        select: { sku: true, name: true, qty: true },
+        select: { id: true, sku: true, name: true, qty: true, createdAt: true, updatedAt: true },
         orderBy: [{ sku: "asc" }, { id: "asc" }],
         skip: 20,
         take: 10,

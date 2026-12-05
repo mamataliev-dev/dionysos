@@ -48,8 +48,6 @@
   --size-search-width: 480px;
   /* The sticky search bar on a phone: the tap-sized field plus 12 px above and below. */
   --size-searchbar: calc(var(--size-tap-min) + 24px);
-  /* Actions column from md to lg: three icon-only buttons, two 8 px gaps, 16 px cell padding each side. */
-  --size-actions-icons: calc(3 * var(--size-tap-min) + 16px + 32px);
   --size-empty-min: 480px;
 
   /* The sheet slides up on phones and the dialog fades in on desktop. */

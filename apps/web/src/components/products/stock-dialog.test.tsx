@@ -2,14 +2,26 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Providers } from "@/app/providers";
-import { findLiveMessage, jsonResponse, mockViewport } from "@/test-utils";
+import {
+  findLiveMessage,
+  jsonResponse,
+  mockViewport,
+  pickRowAction,
+  rowActionOpener,
+} from "@/test-utils";
 import { ProductsPage } from "./products-page";
 
 vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(window.location.search),
 }));
 
-type Catalog = Array<{ sku: string; name: string; qty: number }>;
+type Catalog = Array<{
+  sku: string;
+  name: string;
+  qty: number;
+  createdAt: string;
+  updatedAt: string;
+}>;
 type StockHandler = (
   sku: string,
   action: string,
@@ -46,8 +58,20 @@ const firstPost = (mock: ReturnType<typeof stubApi>) => {
 const lists = (mock: ReturnType<typeof stubApi>) =>
   mock.mock.calls.filter(([, init]) => init?.method !== "POST");
 
-const MUG = { sku: "A-100", name: "Кружка белая", qty: 12 };
-const PEN = { sku: "A-102", name: "Ручка гелевая синяя", qty: 0 };
+const MUG = {
+  sku: "A-100",
+  name: "Кружка белая",
+  qty: 12,
+  createdAt: "2026-12-05T10:00:00.000Z",
+  updatedAt: "2026-12-06T09:30:00.000Z",
+};
+const PEN = {
+  sku: "A-102",
+  name: "Ручка гелевая синяя",
+  qty: 0,
+  createdAt: "2026-12-05T10:00:00.000Z",
+  updatedAt: "2026-12-06T09:30:00.000Z",
+};
 
 function renderPage() {
   return render(
@@ -60,7 +84,7 @@ function renderPage() {
 type User = ReturnType<typeof userEvent.setup>;
 
 async function openAction(user: User, action: "Receive" | "Write off", name = MUG.name) {
-  await user.click(await screen.findByRole("button", { name: `${action} ${name}` }));
+  await pickRowAction(user, action, name);
   return screen.findByRole("dialog", { name: action });
 }
 
@@ -110,7 +134,7 @@ describe.each([
     await user.type(within(dialog).getByLabelText("Quantity"), "5");
 
     await waitFor(() => expect(submit(dialog)).toBeEnabled());
-    expect(submit(dialog)).toHaveTextContent("Receive 5");
+    expect(submit(dialog)).toHaveTextContent(/^Receive$/);
   });
 
   it.each([
@@ -285,7 +309,7 @@ describe.each([
     await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
 
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-    expect(screen.getByRole("button", { name: `Receive ${MUG.name}` })).toHaveFocus();
+    expect(rowActionOpener(MUG.name)).toHaveFocus();
   });
 
   it("closes on Escape without sending anything", async () => {
@@ -305,8 +329,17 @@ describe.each([
     renderPage();
     await screen.findByText(PEN.name);
 
-    expect(screen.getByRole("button", { name: `Write off ${PEN.name}` })).toBeDisabled();
-    expect(screen.getByRole("button", { name: `Receive ${PEN.name}` })).toBeEnabled();
-    expect(screen.getByRole("button", { name: `Write off ${MUG.name}` })).toBeEnabled();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: `Actions for ${PEN.name}` }));
+    expect(await screen.findByRole("menuitem", { name: "Write off" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+    expect(screen.getByRole("menuitem", { name: "Receive" })).not.toHaveAttribute("aria-disabled");
+    await user.keyboard("{Escape}");
+    await user.click(screen.getByRole("button", { name: `Actions for ${MUG.name}` }));
+    expect(await screen.findByRole("menuitem", { name: "Write off" })).not.toHaveAttribute(
+      "aria-disabled",
+    );
   });
 });

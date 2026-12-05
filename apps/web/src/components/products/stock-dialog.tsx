@@ -93,8 +93,6 @@ export function StockDialog({
 
   const qtyError = errors.qty?.message === QTY_EMPTY_MESSAGE ? undefined : errors.qty?.message;
   const reasonError = errors.reason?.message;
-  const shownQty = isValid ? Number(qtyText.trim()) : null;
-  const submitLabel = shownQty === null ? copy.title : `${copy.title} ${shownQty}`;
 
   const submit = handleSubmit(async (body) => {
     try {
@@ -121,7 +119,7 @@ export function StockDialog({
             Cancel
           </Button>
           <Button type="submit" form={FORM_ID} loading={pending} disabled={!isValid && !pending}>
-            {submitLabel}
+            {copy.title}
           </Button>
         </DialogActions>
       }

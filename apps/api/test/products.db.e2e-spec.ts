@@ -1,5 +1,7 @@
 import { describeDb, useRealDatabase } from "./db-helpers";
 
+const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
+
 // Runs the real SQL for the products routes. Needs a migrated PostgreSQL and is skipped
 // when TEST_DATABASE_URL is not set. It EMPTIES products and stock_movements.
 describeDb("products (real database)", () => {
@@ -8,7 +10,13 @@ describeDb("products (real database)", () => {
 
   it("creates a product with balance 0", async () => {
     const res = await create("A-100", "White mug").expect(201);
-    expect(res.body).toEqual({ sku: "A-100", name: "White mug", qty: 0 });
+    expect(res.body).toEqual({
+      sku: "A-100",
+      name: "White mug",
+      qty: 0,
+      createdAt: expect.stringMatching(ISO),
+      updatedAt: expect.stringMatching(ISO),
+    });
   });
 
   it("rejects a duplicate SKU in any letter case with 409", async () => {
@@ -71,8 +79,20 @@ describeDb("products (real database)", () => {
     await ship("A-100", { qty: 2 }).expect(200);
     const res = await http().get("/api/products").expect(200);
     expect(res.body.items).toEqual([
-      { sku: "A-100", name: "Widget", qty: 3 },
-      { sku: "B-200", name: "Widget", qty: 0 },
+      {
+        sku: "A-100",
+        name: "Widget",
+        qty: 3,
+        createdAt: expect.stringMatching(ISO),
+        updatedAt: expect.stringMatching(ISO),
+      },
+      {
+        sku: "B-200",
+        name: "Widget",
+        qty: 0,
+        createdAt: expect.stringMatching(ISO),
+        updatedAt: expect.stringMatching(ISO),
+      },
     ]);
   });
 
