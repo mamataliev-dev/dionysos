@@ -227,6 +227,36 @@ cmd deny "\$'\\x72\\x6d' -rf x"
 cmd deny 'echo "unterminated'
 cmd deny $'cat <<EOF\nno terminator'
 
+section "block-destructive: Prisma"
+cmd allow 'pnpm exec prisma migrate deploy'
+cmd allow 'pnpm --filter @dionysos/api exec prisma migrate status'
+cmd allow 'npx prisma generate'
+cmd allow 'npx prisma validate --schema apps/api/prisma/schema.prisma'
+cmd allow 'prisma migrate deploy --schema ./prisma/schema.prisma'
+cmd allow 'pnpm install --frozen-lockfile'
+cmd allow 'pnpm test'
+cmd allow 'echo "prisma migrate reset is blocked"'
+cmd allow 'docker compose run --rm migrate pnpm exec prisma migrate deploy'
+cmd deny 'npx prisma migrate reset'
+cmd deny 'npx prisma migrate reset --force'
+cmd deny 'pnpm exec prisma migrate reset'
+cmd deny 'pnpm prisma migrate reset --skip-seed'
+cmd deny 'pnpm --filter @dionysos/api exec prisma migrate reset'
+cmd deny 'pnpm dlx prisma migrate reset'
+cmd deny 'apps/api/node_modules/.bin/prisma migrate reset'
+cmd deny 'prisma --schema x.prisma migrate reset'
+cmd deny 'npx prisma migrate dev --name add_reason'
+cmd deny 'pnpm exec prisma migrate dev'
+cmd deny 'npx prisma db push'
+cmd deny 'npx prisma db push --force-reset'
+cmd deny 'npx prisma db execute --file x.sql'
+cmd deny 'npx prisma migrate deploy --accept-data-loss'
+cmd deny 'DATABASE_URL=x npx prisma migrate reset'
+cmd deny 'cd apps/api && npx prisma migrate reset'
+cmd deny 'docker compose run --rm migrate npx prisma migrate reset'
+cmd deny 'docker exec test-db pnpm exec prisma db push'
+cmd deny "bash -c 'npx prisma migrate reset'"
+
 section "block-destructive: SQL"
 cmd allow 'psql -c "select count(*) from visits"'
 cmd allow 'docker compose exec -T db psql -U app -c "select * from drop_log"'
@@ -450,6 +480,60 @@ raw deny 'no file_path' protect-secrets.sh '{"tool_input":{}}'
 raw deny 'empty file_path' protect-secrets.sh '{"tool_input":{"file_path":""}}'
 raw deny 'jq missing' protect-secrets.sh '{"tool_input":{"file_path":"/p/a"}}' "$TMP/nojq"
 
+# --- protect-migrations ------------------------------------------------------
+
+section "protect-migrations"
+MR=$TMP/migrepo
+mkdir -p "$MR/apps/api/prisma/migrations/20240101_init"
+printf 'CREATE TABLE t ();\n' >"$MR/apps/api/prisma/migrations/20240101_init/migration.sql"
+printf 'provider = "postgresql"\n' >"$MR/apps/api/prisma/migrations/migration_lock.toml"
+printf 'model P {}\n' >"$MR/apps/api/prisma/schema.prisma"
+git init -q "$MR"
+git -C "$MR" add -A
+git -C "$MR" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false commit -q -m init
+# Created after the commit, so not committed.
+mkdir -p "$MR/apps/api/prisma/migrations/20240202_add_reason"
+printf 'ALTER TABLE t ADD c int;\n' >"$MR/apps/api/prisma/migrations/20240202_add_reason/migration.sql"
+# Staged but not committed still counts as new.
+printf 'SELECT 1;\n' >"$MR/apps/api/prisma/migrations/20240202_add_reason/staged.sql"
+git -C "$MR" add apps/api/prisma/migrations/20240202_add_reason/staged.sql
+# A repository without commits, and a directory outside any repository.
+git init -q "$TMP/emptyrepo"
+mkdir -p "$TMP/emptyrepo/prisma/migrations/1_a" "$TMP/norepo/prisma/migrations/1_a"
+printf 'x\n' >"$TMP/emptyrepo/prisma/migrations/1_a/migration.sql"
+printf 'x\n' >"$TMP/norepo/prisma/migrations/1_a/migration.sql"
+
+# mig allow|deny TOOL PATH
+mig() {
+  local json err status
+  json=$(jq -n --arg t "$2" --arg p "$3" '{tool_name: $t, tool_input: {file_path: $p}}')
+  err=$(printf '%s' "$json" | "$HOOKS/protect-migrations.sh" 2>&1 >/dev/null)
+  status=$?
+  expect "$1" "$2 ${3#$TMP/}" "$status" "$err"
+}
+
+M=$MR/apps/api/prisma
+mig deny Edit "$M/migrations/20240101_init/migration.sql"
+mig deny Write "$M/migrations/20240101_init/migration.sql"
+mig deny MultiEdit "$M/migrations/20240101_init/migration.sql"
+mig deny Edit "$M/migrations/migration_lock.toml"
+mig deny Edit "$M/migrations/./20240101_init//migration.sql"
+mig allow Edit "$M/migrations/20240202_add_reason/migration.sql"
+mig allow Edit "$M/migrations/20240202_add_reason/staged.sql"
+mig allow Write "$M/migrations/20240303_new/migration.sql"
+mig allow Write "$M/migrations/20240202_add_reason/other.sql"
+mig allow Edit "$M/schema.prisma"
+mig allow Edit "$MR/apps/api/src/main.ts"
+mig allow Edit "$TMP/emptyrepo/prisma/migrations/1_a/migration.sql"
+mig allow Edit "$TMP/norepo/prisma/migrations/1_a/migration.sql"
+mig allow Edit /p/migrations/001.sql
+mig allow Edit /p/prisma/seed.ts
+
+raw deny 'invalid JSON' protect-migrations.sh '{'
+raw deny 'empty input' protect-migrations.sh ''
+raw deny 'no file_path' protect-migrations.sh '{"tool_input":{}}'
+raw deny 'jq missing' protect-migrations.sh '{"tool_input":{"file_path":"/p/a"}}' "$TMP/nojq"
+
 # --- hook 3 ------------------------------------------------------------------
 # PostToolUse cannot allow or deny. The three outcomes are:
 #   clean    exit 0, no output
@@ -573,6 +657,62 @@ check skip k8s/values.yaml 'a: 1' yamllint "$TMP/nolint"
 check skip compose.yml 'services: {}' docker "$TMP/nolint"
 check skip nginx/default.conf 'server {}' docker "$TMP/nolint"
 
+# Project-installed tools, found by walking up from the edited file.
+mkdir -p "$W/node_modules/.bin" "$W/apps/api/prisma" "$W/src" "$TMP/bare"
+for tool in prettier eslint prisma; do
+  case $tool in prettier) marker=UNFORMATTED ;; eslint) marker=LINTERR ;; *) marker=BROKEN ;; esac
+  cat >"$W/node_modules/.bin/$tool" <<STUB
+#!/bin/bash
+printf '%s %s db=%s\n' "$tool" "\$*" "\${DATABASE_URL:-}" >>"\$STUB_LOG"
+for last; do :; done
+if grep -q $marker "\$last"; then
+  echo "\$last: $tool says this is $marker"
+  exit 1
+fi
+STUB
+  chmod +x "$W/node_modules/.bin/$tool"
+done
+
+check clean src/app.ts 'const a = 1' 'prettier --check'
+check clean src/app.ts 'const a = 1' 'eslint --no-warn-ignored'
+check clean src/page.tsx 'export default 1' prettier
+check clean src/util.mts 'export {}' eslint
+check clean src/util.cts 'export {}' prettier
+check report src/app.ts 'UNFORMATTED' prettier
+check report src/page.tsx 'LINTERR' eslint
+check clean src/types.d.ts 'LINTERR' none
+check clean node_modules/dep.ts 'LINTERR' none
+check clean src/app.js 'LINTERR' none
+check clean apps/api/prisma/schema.prisma 'model P {}' 'prisma validate --schema'
+check report apps/api/prisma/schema.prisma 'BROKEN' prisma
+printf 'model P {}\n' >"$W/apps/api/prisma/schema.prisma"
+: >"$STUB_LOG"
+post "$W/apps/api/prisma/schema.prisma" >/dev/null
+if grep -q 'db=postgresql://hook:hook@' "$STUB_LOG"; then
+  ok 'prisma validate gets a placeholder DATABASE_URL, not the real one'
+else
+  bad 'prisma validate placeholder DATABASE_URL' "$(cat "$STUB_LOG")"
+fi
+
+# prettier runs first, so its failure is the one reported.
+printf 'UNFORMATTED LINTERR\n' >"$W/src/both.ts"
+if post "$W/src/both.ts" | jq -e '.decision == "block" and (.reason | contains("prettier") and contains("--write"))' >/dev/null 2>&1; then
+  ok 'prettier failure includes the fix command'
+else
+  bad 'prettier failure includes the fix command'
+fi
+
+# No project tools installed: skip with a notice, run nothing.
+for f in x.ts y.prisma; do
+  printf 'model P {}\n' >"$TMP/bare/$f"
+  out=$(post "$TMP/bare/$f")
+  if printf '%s' "$out" | jq -e '.hookSpecificOutput.additionalContext | test("skipped") and test("pnpm install")' >/dev/null 2>&1; then
+    ok "skip: $f without installed tools"
+  else
+    bad "skip: $f without installed tools" "$out"
+  fi
+done
+
 out=$(post "$W/does-not-exist.yml")
 status=$?
 if [ "$status" -eq 0 ] && [ -z "$out" ]; then ok 'missing file is ignored'; else bad 'missing file is ignored' "exit $status: $out"; fi
@@ -664,6 +804,17 @@ if have yamllint; then
   real report 'yamllint reports a syntax error' k8s/syntax.yml 'a: [1, 2' 'syntax error'
   printf 'extends: default\n' >"$R/configured/.yamllint"
   real report "yamllint uses the project's own config" configured/strict.yml 'a:    1' '(colons)' "$R/configured"
+fi
+
+# TypeScript checks with the repo's own prettier and eslint, found through a
+# node_modules link in a scratch project.
+mkdir -p "$R/ts/src"
+ln -s "$ROOT/node_modules" "$R/ts/node_modules"
+printf 'export default [{ files: ["**/*.ts"], rules: { "no-var": "error" } }];\n' >"$R/ts/eslint.config.mjs"
+if [ -x "$ROOT/node_modules/.bin/prettier" ] && [ -x "$ROOT/node_modules/.bin/eslint" ]; then
+  real clean 'real prettier and eslint pass clean TypeScript' ts/src/ok.ts 'const a = 1;' '' "$R/ts"
+  real report 'real prettier reports bad formatting' ts/src/format.ts 'const a   =   1' 'Code style issues' "$R/ts"
+  real report 'real eslint reports a rule violation' ts/src/lint.ts 'var a = 1;' 'no-var' "$R/ts"
 fi
 
 # --- /smoke script -----------------------------------------------------------

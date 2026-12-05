@@ -249,12 +249,44 @@ check_embedded() {
     case "$(lower "${1##*/}")" in
       rm | sh | bash | zsh | dash | ash | ksh | eval | env | xargs | find | git | docker | docker-compose | \
         psql | dropdb | dropuser | mysql | aws | kubectl | terraform | helm | \
+        prisma | npx | pnpm | pnpx | yarn | bunx | npm | bun | \
         cat | tac | less | more | head | tail | grep | egrep | fgrep | sed | awk | cut | strings | xxd | od | base64 | nl | cp)
         check_command "$depth" "$@"
         return 0
         ;;
     esac
     shift
+  done
+}
+
+# Prisma commands that reset or overwrite the database, or bypass migrations.
+# 'migrate deploy', 'migrate status', 'generate' and 'validate' stay allowed.
+# Looks for 'prisma' among the words, so npx, pnpm exec, pnpm dlx and a direct
+# call are all covered.
+check_prisma() {
+  local group="" arg a
+  for arg in "$@"; do
+    a=$(lower "$arg")
+    if [ -z "$group" ]; then
+      # Drop any path prefix and '@version' suffix (prisma@6, prisma@latest).
+      a=${a##*/}
+      [ "${a%%@*}" = prisma ] && group=-
+      continue
+    fi
+    case "$a" in
+      --force-reset | --accept-data-loss)
+        deny "'prisma $a' can erase database data. Use 'prisma migrate deploy' and ask the user to reset the database."
+        ;;
+      -*) continue ;;
+    esac
+    case "$group:$a" in
+      migrate:reset) deny "'prisma migrate reset' drops the database and all its data. Use 'prisma migrate deploy', or ask the user to reset it." ;;
+      migrate:dev) deny "'prisma migrate dev' can reset the database when it drifts from the migrations. Write the migration SQL by hand and apply it with 'prisma migrate deploy', or ask the user to run it." ;;
+      db:push) deny "'prisma db push' bypasses migrations and can drop data. Add a migration and apply it with 'prisma migrate deploy'." ;;
+      db:execute) deny "'prisma db execute' runs raw SQL that cannot be checked. Ask the user to run it." ;;
+      -:migrate | -:db) group=$a ;;
+      migrate:* | db:*) group=skip ;;
+    esac
   done
 }
 
@@ -484,6 +516,7 @@ check_command() {
       [ $# -gt 1 ] && analyze "${1//$RS/$'\n'}" $((depth + 1))
       ;;
     rm) check_rm "$@" ;;
+    prisma | npx | pnpm | pnpx | yarn | bunx | npm | bun) check_prisma "$cmd" "$@" ;;
     git) check_git "$@" ;;
     docker) check_docker "$depth" "$@" ;;
     docker-compose) check_docker_host "${DOCKER_HOST:-}"; check_compose "$depth" "$@" ;;

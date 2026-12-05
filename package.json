@@ -2,7 +2,7 @@
   "name": "dionysos",
   "version": "1.0.0",
   "private": true,
-  "description": "Stock balance app monorepo (the legacy visit counter stays at the root until it is removed)",
+  "description": "Stock balance app monorepo",
   "packageManager": "pnpm@10.31.0",
   "engines": {
     "node": ">=24"

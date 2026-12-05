@@ -4,7 +4,6 @@ import tseslint from "typescript-eslint";
 
 export default tseslint.config(
   {
-    // The legacy visit counter (src/, test/) is removed in a later phase.
     ignores: [
       "**/dist/**",
       "**/.next/**",

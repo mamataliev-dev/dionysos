@@ -5,8 +5,8 @@ node_modules
 dist
 .next
 coverage
-src
-test
+/src
+/test
 specs
 deisgn.md
 *.pdf
