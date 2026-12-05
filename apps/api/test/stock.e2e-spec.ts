@@ -102,6 +102,20 @@ describeDb("products and stock (real database)", () => {
     await http().get("/api/products/Z-999/history").expect(404);
   });
 
+  it("treats % and _ in a SKU path literally, so it never touches another product", async () => {
+    await create("A-100").expect(201);
+    await create("A-101").expect(201);
+    await receive("A-100", { qty: 3 }).expect(200);
+    for (const sku of ["A-10_", "A-1%", "%"]) {
+      const path = `/api/products/${encodeURIComponent(sku)}`;
+      await http().post(`${path}/receive`).send({ qty: 1 }).expect(404);
+      await http().post(`${path}/ship`).send({ qty: 1 }).expect(404);
+      await http().get(`${path}/history`).expect(404);
+    }
+    expect(await qtyOf("A-100")).toBe(3);
+    expect(await qtyOf("A-101")).toBe(0);
+  });
+
   it("refuses a receive that would overflow the balance with 409", async () => {
     await create("A-100").expect(201);
     await receive("A-100", { qty: 2147483647 }).expect(200);

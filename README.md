@@ -69,7 +69,7 @@ curl http://127.0.0.1:3000/api/readyz  # readiness: database reachable and table
 | Method and path | Success | Errors |
 |---|---|---|
 | `POST /api/products` `{ sku, name }` | `201` with `{ sku, name, qty: 0 }` | `400` invalid SKU (`LETTERS-DIGITS`, 3-20 characters) or empty name; `409` SKU exists, ignoring letter case |
-| `GET /api/products?search=&page=&pageSize=` | `200` with `{ items: [{ sku, name, qty }], total }`, sorted by SKU | `400` `page` < 1 or > 1000000, `pageSize` < 1 or > 100, `search` over 100 characters |
+| `GET /api/products?search=&page=&pageSize=` | `200` with `{ items: [{ sku, name, qty }], total }`, sorted by SKU (case-sensitive, in the database collation order) | `400` `page` < 1 or > 1000000, `pageSize` < 1 or > 100, `search` over 100 characters |
 | `POST /api/products/{sku}/receive` `{ qty, reason? }` | `200` with the product and its new balance | `400` `qty` not a positive integer (max 2147483647) or `reason` over 255 characters; `404` unknown SKU; `409` balance would overflow |
 | `POST /api/products/{sku}/ship` `{ qty, reason? }` | `200` with the product and its new balance | `400` as above; `404` unknown SKU; `409` not enough stock (the message states the available quantity) |
 | `GET /api/products/{sku}/history?page=&pageSize=` | `200` with `{ items: [{ id, type, qty, balanceAfter, reason, createdAt }], total }`, newest first | `404` unknown SKU |

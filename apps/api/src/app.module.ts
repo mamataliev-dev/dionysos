@@ -7,6 +7,7 @@ import type { AppConfig } from "./config/config";
 import { ConfigModule } from "./config/config.module";
 import { DatabaseModule } from "./database/database.module";
 import { HealthModule } from "./health/health.module";
+import { PrismaModule } from "./prisma/prisma.module";
 import { ProductsModule } from "./products/products.module";
 import { StockModule } from "./stock/stock.module";
 import { GLOBAL_PREFIX } from "./setup";
@@ -29,6 +30,7 @@ import { GLOBAL_PREFIX } from "./setup";
       }),
     }),
     DatabaseModule,
+    PrismaModule,
     HealthModule,
     ProductsModule,
     StockModule,

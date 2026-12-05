@@ -2,8 +2,9 @@
 // here. They live in the migration SQL (see prisma/migrations/*_init).
 
 generator client {
-  provider = "prisma-client"
-  output   = "../src/generated/prisma"
+  provider     = "prisma-client"
+  moduleFormat = "cjs"
+  output       = "../src/generated/prisma"
 }
 
 datasource db {

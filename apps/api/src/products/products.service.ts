@@ -1,109 +1,106 @@
 import { ConflictException, Injectable, NotFoundException } from "@nestjs/common";
-import { DatabaseService, isPgError, UNIQUE_VIOLATION } from "../database/database.service";
-import type { Queryable } from "../database/database.service";
 import { offsetOf } from "../common/pagination";
 import type { Page, PageQueryDto } from "../common/pagination";
+import { Prisma } from "../generated/prisma/client";
+import { PrismaService } from "../prisma/prisma.service";
 import type { CreateProductDto, ListProductsQueryDto, MovementDto, ProductDto } from "./dto";
+import { bySku, escapeLike, isUniqueViolation } from "./sku";
 
-export const SKU_UNIQUE_INDEX = "products_sku_lower_key";
+const SKU_INDEX = "products_sku_lower_key";
 
-/** Escapes LIKE wildcards so a search for `50%_off` matches that text literally. */
-export const escapeLike = (term: string): string => term.replace(/[\\%_]/g, "\\$&");
+/** One snapshot for the count and the page, so the total matches the items. */
+const SNAPSHOT = { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead };
 
-interface ProductRow {
-  sku: string;
-  name: string;
-  qty: number;
-}
-
-interface MovementRow {
-  id: number;
-  type: "RECEIVE" | "SHIP";
-  qty: number;
-  balance_after: number;
-  reason: string | null;
-  created_at: Date;
-}
+const PRODUCT_SELECT = { sku: true, name: true, qty: true } as const;
 
 @Injectable()
 export class ProductsService {
-  constructor(private readonly db: DatabaseService) {}
+  constructor(private readonly prisma: PrismaService) {}
 
-  async create(dto: CreateProductDto): Promise<ProductDto> {
-    try {
-      // No "does it exist" pre-check: it would race. The unique index on lower(sku) decides.
-      const { rows } = await this.db.query<ProductRow>(
-        "INSERT INTO products (sku, name) VALUES ($1, $2) RETURNING sku, name, qty",
-        [dto.sku, dto.name],
-      );
-      return toProduct(rows[0]);
-    } catch (error) {
-      if (isPgError(error, UNIQUE_VIOLATION, SKU_UNIQUE_INDEX)) {
-        throw new ConflictException(`A product with SKU ${dto.sku} already exists`);
+  create(dto: CreateProductDto): Promise<ProductDto> {
+    return this.prisma.guard(async () => {
+      try {
+        // No "does it exist" pre-check: it would race. The unique index on lower(sku) decides.
+        return await this.prisma.product.create({
+          data: { sku: dto.sku, name: dto.name },
+          select: PRODUCT_SELECT,
+        });
+      } catch (error) {
+        if (isUniqueViolation(error, SKU_INDEX)) {
+          throw new ConflictException(`A product with SKU ${dto.sku} already exists`);
+        }
+        throw error;
       }
-      throw error;
-    }
+    });
   }
 
-  async list(query: ListProductsQueryDto): Promise<Page<ProductDto>> {
-    const pattern = query.search ? `%${escapeLike(query.search)}%` : null;
-    const where = "($1::text IS NULL OR sku ILIKE $1 OR name ILIKE $1)";
-    // One statement, so the total and the page come from the same snapshot. The
-    // LEFT JOIN keeps the total when the requested page is past the last row.
-    const { rows } = await this.db.query<ProductRow & { id: number | null; total: string }>(
-      `SELECT c.total, p.id, p.sku, p.name, p.qty
-         FROM (SELECT count(*) AS total FROM products WHERE ${where}) c
-         LEFT JOIN LATERAL (
-           SELECT id, sku, name, qty FROM products WHERE ${where}
-            ORDER BY lower(sku), id LIMIT $2 OFFSET $3
-         ) p ON true
-        ORDER BY lower(p.sku), p.id`,
-      [pattern, query.pageSize, offsetOf(query)],
-    );
-    return {
-      items: rows.filter((row) => row.sku !== null).map(toProduct),
-      total: Number(rows[0]?.total ?? 0),
-    };
+  list(query: ListProductsQueryDto): Promise<Page<ProductDto>> {
+    const term = query.search ? escapeLike(query.search) : null;
+    const where: Prisma.ProductWhereInput = term
+      ? {
+          OR: [
+            { sku: { contains: term, mode: "insensitive" } },
+            { name: { contains: term, mode: "insensitive" } },
+          ],
+        }
+      : {};
+    return this.prisma.guard(async () => {
+      const [items, total] = await this.prisma.$transaction(
+        [
+          this.prisma.product.findMany({
+            where,
+            select: PRODUCT_SELECT,
+            // Case-sensitive on purpose: Prisma cannot order by lower(sku). The order follows
+            // the database collation, so "b-1" and "A-2" may interleave differently.
+            orderBy: [{ sku: "asc" }, { id: "asc" }],
+            skip: offsetOf(query),
+            take: query.pageSize,
+          }),
+          this.prisma.product.count({ where }),
+        ],
+        SNAPSHOT,
+      );
+      return { items, total };
+    });
   }
 
-  async history(sku: string, page: PageQueryDto): Promise<Page<MovementDto>> {
-    const id = await findProductId(this.db, sku);
-    const { rows } = await this.db.query<MovementRow & { total: string }>(
-      `SELECT c.total, m.id, m.type, m.qty, m.balance_after, m.reason, m.created_at
-         FROM (SELECT count(*) AS total FROM stock_movements WHERE product_id = $1) c
-         LEFT JOIN LATERAL (
-           SELECT id, type, qty, balance_after, reason, created_at FROM stock_movements
-            WHERE product_id = $1 ORDER BY created_at DESC, id DESC LIMIT $2 OFFSET $3
-         ) m ON true
-        ORDER BY m.created_at DESC, m.id DESC`,
-      [id, page.pageSize, offsetOf(page)],
-    );
-    return {
-      items: rows
-        .filter((row) => row.id !== null)
-        .map((row) => ({
+  history(sku: string, page: PageQueryDto): Promise<Page<MovementDto>> {
+    return this.prisma.guard(async () => {
+      const productId = await findProductId(this.prisma, sku);
+      const where = { productId };
+      const [rows, total] = await this.prisma.$transaction(
+        [
+          this.prisma.stockMovement.findMany({
+            where,
+            orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+            skip: offsetOf(page),
+            take: page.pageSize,
+          }),
+          this.prisma.stockMovement.count({ where }),
+        ],
+        SNAPSHOT,
+      );
+      return {
+        items: rows.map((row) => ({
           id: row.id,
           type: row.type,
           qty: row.qty,
-          balanceAfter: row.balance_after,
+          balanceAfter: row.balanceAfter,
           reason: row.reason,
-          createdAt: row.created_at.toISOString(),
+          createdAt: row.createdAt.toISOString(),
         })),
-      total: Number(rows[0]?.total ?? 0),
-    };
+        total,
+      };
+    });
   }
 }
 
-export async function findProductId(db: Queryable, sku: string): Promise<number> {
-  const { rows } = await db.query<{ id: number }>(
-    "SELECT id FROM products WHERE lower(sku) = lower($1)",
-    [sku],
-  );
-  if (!rows[0]) throw new NotFoundException(`Product ${sku} not found`);
-  return rows[0].id;
-}
-
-function toProduct(row: ProductRow | undefined): ProductDto {
-  if (!row) throw new Error("query returned no row");
-  return { sku: row.sku, name: row.name, qty: row.qty };
+/** Takes the client or a transaction client, so a transaction can reuse it. */
+export async function findProductId(
+  db: Pick<PrismaService, "product">,
+  sku: string,
+): Promise<number> {
+  const product = await db.product.findFirst({ where: bySku(sku), select: { id: true } });
+  if (!product) throw new NotFoundException(`Product ${sku} not found`);
+  return product.id;
 }
