@@ -79,7 +79,7 @@ curl http://127.0.0.1:3000/api/readyz  # readiness: database reachable and table
 - SKUs are looked up ignoring letter case, so `a-100` finds `A-100`. The SKU is stored as it was entered.
 - Receive and ship change the balance and record the movement in one transaction. Ship is a single conditional `UPDATE ... WHERE qty >= n`, so concurrent write-offs can never take the balance below 0.
 - The OpenAPI document is served at `/api/docs-json` and a browsable UI at `/api/docs`, but only when docs are enabled. Set `ENABLE_DOCS=true` or `false`; the default is on outside production (`NODE_ENV` defaults to `production`, so they are off unless you set it or the flag).
-- `apps/api/test/stock.e2e-spec.ts` runs the real SQL (receive, write-off, write-off below zero, a concurrent race, search, pagination, history). Like the schema tests, it runs only when `TEST_DATABASE_URL` is set and it empties the two tables, so use a throwaway database.
+- `apps/api/test/stock.e2e-spec.ts` (receive, write-off, write-off below zero, rejected requests, concurrent races, history) and `apps/api/test/products.db.e2e-spec.ts` (create, duplicate SKU, SKU format, list, search, pagination) run the real SQL. Like the schema tests, they run only when `TEST_DATABASE_URL` is set and they empty the two tables, so use a throwaway database. Jest runs them one file at a time. The service unit tests (`apps/api/src/*/*.service.spec.ts`) need no database.
 
 #### Database migrations (Prisma)
 
