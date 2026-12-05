@@ -15,6 +15,7 @@ import { NoResults } from "./no-results";
 import { Pagination } from "./pagination";
 import { ProductList } from "./product-list";
 import { SearchBar } from "./search-bar";
+import { StockDialog, type StockTarget } from "./stock-dialog";
 
 const SKELETON_BEFORE_VIEWPORT = 4;
 const SEARCH_DEBOUNCE_MS = 300;
@@ -25,6 +26,8 @@ export function ProductsPage() {
   const pageSize = isDesktop === null ? null : isDesktop ? PAGE_SIZE.desktop : PAGE_SIZE.phone;
   const layout = isDesktop ? "table" : "cards";
   const [addOpen, setAddOpen] = useState(false);
+  // The product picked for Receive or Write off, with its balance when it was picked.
+  const [stockTarget, setStockTarget] = useState<(StockTarget & { qty: number }) | null>(null);
 
   const searchParams = useSearchParams();
   // `input` is what the field shows. `term` follows it after a pause (at once when the field is
@@ -127,7 +130,13 @@ export function ProductsPage() {
       <>
         {banner && <div className="mb-4">{banner}</div>}
         <div aria-busy={stale}>
-          <ProductList items={data.items} layout={layout} />
+          <ProductList
+            items={data.items}
+            layout={layout}
+            onAction={(product, kind) =>
+              setStockTarget({ sku: product.sku, name: product.name, kind, qty: product.qty })
+            }
+          />
         </div>
         <Pagination
           page={view.page}
@@ -142,6 +151,15 @@ export function ProductsPage() {
     <div className="min-h-screen bg-surface">
       <TopBar onAddProduct={() => setAddOpen(true)} />
       <AddProductDialog open={addOpen} onOpenChange={setAddOpen} />
+      {stockTarget && (
+        <StockDialog
+          key={`${stockTarget.kind}:${stockTarget.sku}`}
+          target={stockTarget}
+          // The balance the list shows now. If the product left the page, the balance when picked.
+          stock={data?.items.find((item) => item.sku === stockTarget.sku)?.qty ?? stockTarget.qty}
+          onClose={() => setStockTarget(null)}
+        />
+      )}
       {showSearch && (
         <div className="sticky top-(--size-topbar) z-10 bg-bg md:static md:bg-transparent">
           <div className="mx-auto w-full max-w-[1100px] px-4 py-3 md:pt-8 md:pb-0">
