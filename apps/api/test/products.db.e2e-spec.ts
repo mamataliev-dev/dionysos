@@ -79,8 +79,20 @@ describeDb("products (real database)", () => {
     await ship("A-100", { qty: 2 }).expect(200);
     const res = await http().get("/api/products").expect(200);
     expect(res.body.items).toEqual([
-      { sku: "A-100", name: "Widget", qty: 3 },
-      { sku: "B-200", name: "Widget", qty: 0 },
+      {
+        sku: "A-100",
+        name: "Widget",
+        qty: 3,
+        createdAt: expect.stringMatching(ISO),
+        updatedAt: expect.stringMatching(ISO),
+      },
+      {
+        sku: "B-200",
+        name: "Widget",
+        qty: 0,
+        createdAt: expect.stringMatching(ISO),
+        updatedAt: expect.stringMatching(ISO),
+      },
     ]);
   });
 
