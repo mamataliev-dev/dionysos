@@ -109,8 +109,56 @@ check_nginx() {
   report "nginx -t" "$(printf '%s\n' "$output" | grep -E '\[(emerg|alert|crit|error)\]|nginx:|docker:')"
 }
 
+# find_bin NAME: the nearest node_modules/.bin/NAME above the edited file. Only
+# project-installed tools are used, so nothing is downloaded.
+find_bin() {
+  local dir
+  dir=$(dirname "$FILE")
+  while [ -n "$dir" ] && [ "$dir" != / ] && [ "$dir" != . ]; do
+    if [ -x "$dir/node_modules/.bin/$1" ]; then
+      printf '%s' "$dir/node_modules/.bin/$1"
+      return 0
+    fi
+    dir=$(dirname "$dir")
+  done
+  return 1
+}
+
+check_prisma_schema() {
+  local bin pkg
+  bin=$(find_bin prisma) || note "skipped, prisma is not installed, run pnpm install ($FILE not checked)."
+  pkg=${bin%/node_modules/.bin/prisma}
+  cd "$pkg" 2>/dev/null || exit 0
+  # A placeholder URL, so validation does not need (or read) the real .env.
+  lint "prisma validate" env DATABASE_URL=postgresql://hook:hook@localhost:5432/hook \
+    CHECKPOINT_DISABLE=1 PRISMA_HIDE_UPDATE_MESSAGE=1 "$bin" validate --schema "$FILE"
+}
+
+check_typescript() {
+  local bin out found=0
+  # Both tools read their ignore and config files relative to the working dir.
+  cd "${CLAUDE_PROJECT_DIR:-.}" 2>/dev/null || exit 0
+  if bin=$(find_bin prettier); then
+    found=1
+    out=$("$bin" --check "$FILE" 2>&1) ||
+      report prettier "$out
+Fix the formatting with: pnpm exec prettier --write $FILE"
+  fi
+  if bin=$(find_bin eslint); then
+    found=1
+    out=$("$bin" --no-warn-ignored "$FILE" 2>&1) || report eslint "$out"
+  fi
+  [ "$found" -eq 1 ] || note "skipped, prettier and eslint are not installed, run pnpm install ($FILE not checked)."
+  exit 0
+}
+
 BASE=$(lower "${FILE##*/}")
 LOWER=$(lower "$FILE")
+
+# Generated and vendored files are not worth linting.
+case "$LOWER" in
+  */node_modules/* | */dist/* | */.next/* | */generated/*) exit 0 ;;
+esac
 
 case "$BASE" in
   compose.yml | compose.yaml | compose.*.yml | compose.*.yaml | docker-compose*.yml | docker-compose*.yaml)
@@ -123,6 +171,12 @@ case "$LOWER" in
     need actionlint
     lint actionlint actionlint -no-color "$FILE"
     ;;
+esac
+
+case "$BASE" in
+  *.prisma) check_prisma_schema ;;
+  *.d.ts) exit 0 ;;
+  *.ts | *.tsx | *.mts | *.cts) check_typescript ;;
 esac
 
 case "$BASE" in

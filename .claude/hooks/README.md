@@ -10,6 +10,7 @@ The hooks require `jq`, `awk` and bash 3.2 or newer. Run the tests with `tests/h
 |---|---|---|
 | `block-destructive.sh` | before `Bash` | exit 2 blocks, with a safer alternative |
 | `protect-secrets.sh` | before `Read`, `Edit`, `Write`, `MultiEdit` | exit 2 blocks |
+| `protect-migrations.sh` | before `Edit`, `Write`, `MultiEdit` | exit 2 blocks edits to Prisma migrations already committed to `HEAD` |
 | `validate-after-edit.sh` | after `Edit`, `Write`, `MultiEdit` | reports lint errors to Claude |
 
 `../settings.json` registers them and adds `permissions.deny` rules as a second layer. The `Bash` deny rules cover only the common spellings, so the hooks do most of the work.
@@ -24,7 +25,11 @@ The hooks require `jq`, `awk` and bash 3.2 or newer. Run the tests with `tests/h
 | `Dockerfile*`, `*.Dockerfile` | `hadolint` |
 | `.github/workflows/*.yml` or `.yaml` | `actionlint` |
 | other YAML | `yamllint` (project config if present, else `relaxed`) |
+| `*.ts`, `*.tsx`, `*.mts`, `*.cts` (not `.d.ts`, `node_modules`, `dist`, `.next`, `generated`) | `prettier --check`, then `eslint`, run from the project root |
+| `*.prisma` | `prisma validate --schema`, with a placeholder `DATABASE_URL` so `.env` is not needed |
 | `nginx*.conf`, `*.conf` under `nginx/` (and `.template`) | `nginx -t` in a temporary, offline container, file mounted read-only |
+
+The TypeScript and Prisma checks use the project's own `node_modules/.bin` (the nearest one above the edited file) and never download anything. If a tool is not installed, you get a skip notice asking you to run `pnpm install`. A Prettier failure is reported with the `prettier --write` command; the hook does not rewrite the file itself.
 
 A missing linter produces a one-line skip notice. To install them: `brew install hadolint actionlint yamllint`. The nginx check needs a running daemon and a local `nginx:alpine` image (`docker pull nginx:alpine`); set `NGINX_LINT_IMAGE` to use another image. Only the edited file is mounted, so `include` of other project files fails, and `.template` variables are not substituted.
 
@@ -39,6 +44,12 @@ The Compose check adds `--env-file /dev/null` so `.env` is not used for interpol
 `docker volume prune`, `network prune`, `container prune` and `system prune` are always blocked. `compose down -v` stays blocked too, because it could delete the development database; remove a leftover test volume by name instead.
 
 `settings.json` has no deny rule for `docker volume rm`, because a deny rule would override the hook. The hook is the only automatic check for it.
+
+## Prisma
+
+`block-destructive.sh` blocks `prisma migrate reset`, `migrate dev`, `db push`, `db execute` and the `--force-reset` and `--accept-data-loss` flags, whether run as `prisma`, `npx`, `pnpm exec`, `pnpm dlx` or inside `docker compose run/exec`. `migrate deploy`, `migrate status`, `generate` and `validate` are allowed. `migrate dev` is blocked because it resets the database when it drifts from the migrations; write the SQL by hand and apply it with `migrate deploy`. Package scripts that wrap these commands (`pnpm db:reset`) are not seen.
+
+`protect-migrations.sh` blocks any file under `prisma/migrations/` that exists in `HEAD`, including `migration_lock.toml`, because `migrate deploy` checks the checksum of every applied migration. A migration that has not been committed yet can still be edited. To fix a committed migration, add a new one, or ask the user to override.
 
 ## Blocked beyond the original list
 
