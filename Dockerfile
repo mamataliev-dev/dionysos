@@ -2,9 +2,14 @@
 
 FROM node:24-trixie-slim AS deps
 WORKDIR /app
-COPY package.json package-lock.json ./
+RUN corepack enable
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY apps/api/package.json apps/api/package.json
+COPY apps/web/package.json apps/web/package.json
+COPY packages/shared/package.json packages/shared/package.json
+# The legacy visit counter lives at the workspace root, so install only the root package.
 RUN --mount=type=secret,id=npmrc,target=/root/.npmrc,required=false \
-    npm ci --omit=dev
+    pnpm install --frozen-lockfile --prod --filter .
 
 FROM node:24-trixie-slim AS runtime
 WORKDIR /app

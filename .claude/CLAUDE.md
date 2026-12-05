@@ -4,22 +4,25 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-A visit counter: a deliberately minimal mock backend for DevOps practice. It is plain CommonJS on Node.js 24 or newer, with `pg` as the only dependency. [README.md](../README.md) documents the configuration, endpoints and runtime behavior that operators rely on, so update it when any of these change.
+A visit counter: a deliberately minimal mock backend for DevOps practice. It is plain CommonJS on Node.js 24 or newer, with `pg` as its only runtime dependency. The repo is becoming a pnpm monorepo (`apps/api`, `apps/web`, `packages/shared`) that replaces it; the visit counter stays at the root until it is removed. [README.md](../README.md) documents the configuration, endpoints and runtime behavior that operators rely on, so update it when any of these change.
 
 ## Commands
 
 ```bash
-npm ci                      # install dependencies
-npm test                    # run all tests (no database needed)
+pnpm install --frozen-lockfile   # install dependencies
+pnpm test                   # legacy tests plus workspace tests (no database needed)
+pnpm lint                   # ESLint (legacy src/ and test/ are excluded)
+pnpm typecheck              # tsc --noEmit in every package
+pnpm build                  # build every package
 node --test test/app.test.js                       # run one test file
 node --test --test-name-pattern="database outage"  # run tests with matching names
-npm run migrate             # create the table; safe to run again
-npm start                   # start the server
+pnpm legacy:migrate         # create the table; safe to run again
+pnpm legacy:start           # start the server
 ```
 
-There is no build step or linter.
+The legacy visit counter has no build step and is not linted. The new packages are built, linted and type-checked.
 
-`npm start` and `npm run migrate` load `.env` if it exists, and variables already in the environment take priority. `node src/server.js` does not load `.env`.
+`pnpm legacy:start` and `pnpm legacy:migrate` load `.env` if it exists, and variables already in the environment take priority. `node src/server.js` does not load `.env`.
 
 ## Architecture
 

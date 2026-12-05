@@ -20,16 +20,16 @@ Optional variables: `HTTP_PORT` (host port, default `8080`) and `POSTGRES_PASSWO
 
 ### Option 2: Run locally with Node.js
 
-Needs Node.js 24 or newer and a running PostgreSQL.
+Needs Node.js 24 or newer, [pnpm](https://pnpm.io) (`corepack enable` installs the pinned version) and a running PostgreSQL.
 
 ```bash
-npm ci
-cp .env.example .env      # then set DATABASE_URL (and optionally PORT)
-npm run migrate           # creates the table; safe to run again
-npm start                 # listens on PORT (default 3000)
+pnpm install --frozen-lockfile
+cp .env.example .env            # then set DATABASE_URL (and optionally PORT)
+pnpm legacy:migrate             # creates the table; safe to run again
+pnpm legacy:start               # listens on PORT (default 3000)
 ```
 
-`npm start` and `npm run migrate` read `.env`. Variables already in the environment take priority. `node src/server.js` does not read `.env`.
+`pnpm legacy:start` and `pnpm legacy:migrate` read `.env`. Variables already in the environment take priority. `node src/server.js` does not read `.env`.
 
 ### Configuration
 
@@ -41,7 +41,9 @@ npm start                 # listens on PORT (default 3000)
 ### Tests
 
 ```bash
-npm test    # unit tests, no database needed
+pnpm test        # legacy tests and the workspace tests, no database needed
+pnpm lint        # ESLint
+pnpm typecheck   # tsc --noEmit in every package
 ```
 
 ### Backup and restore
@@ -68,7 +70,7 @@ With `DATABASE_URL` set it uses local `pg_dump`/`psql`. Otherwise it uses the `d
 - [x] A counter per user, stored in a single `counters` table
 - [x] Separate migration command, safe to run repeatedly
 - [x] `/healthz` and `/readyz` endpoints, and graceful shutdown
-- [x] Unit tests with a fake database (`npm test`)
+- [x] Unit tests with a fake database (`pnpm test`)
 - [x] Dockerfile and a Docker Compose stack: nginx, app, migrate, PostgreSQL 18, with health checks
 - [x] Database backup and restore script
 - [x] GitHub Actions CI: tests, image build, migration (run twice), HTTP checks, database outage and recovery, graceful shutdown, Compose smoke test

@@ -1,9 +1,15 @@
 *
 
 !package.json
-!package-lock.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!tsconfig.base.json
 !src
+!apps
+!packages
 
+**/node_modules
+**/dist
 **/.npmrc
 **/.env
 **/.env.*
