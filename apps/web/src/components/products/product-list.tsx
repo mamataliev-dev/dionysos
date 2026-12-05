@@ -1,22 +1,101 @@
 import type { Product } from "@dionysos/shared";
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Badge } from "@/components/ui/badge";
-import { AlertIcon } from "@/components/ui/icons";
+import { Button } from "@/components/ui/button";
+import { AlertIcon, MinusIcon, PlusIcon } from "@/components/ui/icons";
 import { cn } from "@/lib/cn";
+import type { StockKind } from "./stock-form-schema";
 
 export type ListLayout = "table" | "cards";
 
+/** Called when Receive or Write off is picked for a product. Without it the list has no actions. */
+export type StockActionHandler = (product: Product, kind: StockKind) => void;
+
+const HIGHLIGHT_MS = 1500;
+
+/** True for a moment after the balance changes, so the change is easy to see. */
+function useChangeHighlight(qty: number): boolean {
+  const [previous, setPrevious] = useState(qty);
+  const [highlighted, setHighlighted] = useState(false);
+  if (previous !== qty) {
+    setPrevious(qty);
+    setHighlighted(true);
+  }
+  useEffect(() => {
+    if (!highlighted) return;
+    const timer = setTimeout(() => setHighlighted(false), HIGHLIGHT_MS);
+    return () => clearTimeout(timer);
+  }, [highlighted, qty]);
+  return highlighted;
+}
+
 function Balance({ qty }: { qty: number }) {
   const out = qty === 0;
+  const highlighted = useChangeHighlight(qty);
   return (
-    <span className="inline-flex items-center gap-2">
+    <span
+      className={cn(
+        "inline-flex items-center gap-2 rounded-control px-2",
+        highlighted && "bg-accent-tint",
+      )}
+    >
       {out && <AlertIcon className="text-danger" aria-hidden="true" />}
       <span className={cn("text-qty", out ? "text-danger" : "text-text")}>{qty}</span>
     </span>
   );
 }
 
-function Table({ items, empty }: { items: Product[]; empty?: ReactNode }) {
+/**
+ * Receive and Write off for one product. The names include the product, because a page has many
+ * of them. A write-off is off when there is nothing to write off.
+ */
+function StockActions({
+  product,
+  onAction,
+  layout,
+}: {
+  product: Product;
+  onAction: StockActionHandler;
+  layout: ListLayout;
+}) {
+  const table = layout === "table";
+  const variant = (kind: StockKind) =>
+    table ? "secondary" : kind === "receive" ? "receive" : "writeOff";
+  return (
+    <>
+      <Button
+        variant={variant("receive")}
+        leadingIcon={table ? <PlusIcon /> : undefined}
+        aria-label={`Receive ${product.name}`}
+        className={table ? "px-4" : "flex-1"}
+        onClick={() => onAction(product, "receive")}
+      >
+        Receive
+      </Button>
+      <Button
+        variant={variant("ship")}
+        leadingIcon={table ? <MinusIcon /> : undefined}
+        aria-label={`Write off ${product.name}`}
+        className={table ? "px-4" : "flex-1"}
+        disabled={product.qty === 0}
+        onClick={() => onAction(product, "ship")}
+      >
+        Write off
+      </Button>
+    </>
+  );
+}
+
+function Table({
+  items,
+  empty,
+  onAction,
+}: {
+  items: Product[];
+  empty?: ReactNode;
+  onAction?: StockActionHandler;
+}) {
+  const columns = onAction ? 4 : 3;
   return (
     <div className="overflow-hidden rounded-container border border-border bg-bg">
       <table className="w-full table-fixed border-collapse">
@@ -28,15 +107,26 @@ function Table({ items, empty }: { items: Product[]; empty?: ReactNode }) {
             <th scope="col" className="px-4 py-3 font-normal">
               Name
             </th>
-            <th scope="col" className="w-[240px] px-4 py-3 text-right font-normal">
+            <th
+              scope="col"
+              className={cn(
+                "px-4 py-3 text-right font-normal",
+                onAction ? "w-[160px]" : "w-[240px]",
+              )}
+            >
               In stock
             </th>
+            {onAction && (
+              <th scope="col" className="w-[300px] px-4 py-3 text-right font-normal">
+                Actions
+              </th>
+            )}
           </tr>
         </thead>
         <tbody>
           {items.length === 0 && (
             <tr>
-              <td colSpan={3} className="h-(--size-empty-min) p-0 align-middle">
+              <td colSpan={columns} className="h-(--size-empty-min) p-0 align-middle">
                 {empty}
               </td>
             </tr>
@@ -63,6 +153,13 @@ function Table({ items, empty }: { items: Product[]; empty?: ReactNode }) {
                     <Balance qty={product.qty} />
                   </div>
                 </td>
+                {onAction && (
+                  <td className="px-4 py-3 align-middle">
+                    <div className="flex items-center justify-end gap-2">
+                      <StockActions product={product} onAction={onAction} layout="table" />
+                    </div>
+                  </td>
+                )}
               </tr>
             );
           })}
@@ -72,7 +169,7 @@ function Table({ items, empty }: { items: Product[]; empty?: ReactNode }) {
   );
 }
 
-function Cards({ items }: { items: Product[] }) {
+function Cards({ items, onAction }: { items: Product[]; onAction?: StockActionHandler }) {
   return (
     <ul className="flex flex-col gap-3">
       {items.map((product) => {
@@ -81,22 +178,29 @@ function Cards({ items }: { items: Product[] }) {
           <li
             key={product.sku}
             className={cn(
-              "flex items-start justify-between gap-3 rounded-container border p-4",
+              "flex flex-col gap-3 rounded-container border p-4",
               out ? "border-danger-tint bg-danger-tint" : "border-border bg-bg",
             )}
           >
-            <div className="min-w-0">
-              <p className="text-body break-words text-text">{product.name}</p>
-              <p className="font-mono text-sku break-words text-text-muted">{product.sku}</p>
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-body break-words text-text">{product.name}</p>
+                <p className="font-mono text-sku break-words text-text-muted">{product.sku}</p>
+              </div>
+              <div className="flex shrink-0 flex-col items-end">
+                <Balance qty={product.qty} />
+                {out ? (
+                  <span className="text-caption text-danger">Out of stock</span>
+                ) : (
+                  <span className="text-caption text-text-muted">in stock</span>
+                )}
+              </div>
             </div>
-            <div className="flex shrink-0 flex-col items-end">
-              <Balance qty={product.qty} />
-              {out ? (
-                <span className="text-caption text-danger">Out of stock</span>
-              ) : (
-                <span className="text-caption text-text-muted">in stock</span>
-              )}
-            </div>
+            {onAction && (
+              <div className="flex gap-3">
+                <StockActions product={product} onAction={onAction} layout="cards" />
+              </div>
+            )}
           </li>
         );
       })}
@@ -108,10 +212,16 @@ export function ProductList({
   items,
   layout,
   empty,
+  onAction,
 }: {
   items: Product[];
   layout: ListLayout;
   empty?: ReactNode;
+  onAction?: StockActionHandler;
 }) {
-  return layout === "table" ? <Table items={items} empty={empty} /> : <Cards items={items} />;
+  return layout === "table" ? (
+    <Table items={items} empty={empty} onAction={onAction} />
+  ) : (
+    <Cards items={items} onAction={onAction} />
+  );
 }
