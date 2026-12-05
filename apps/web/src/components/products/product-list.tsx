@@ -166,6 +166,10 @@ function SortHeader({
   );
 }
 
+// The date columns need room, so they show from lg (1024 px) up.
+const dateHead = "hidden w-[130px] px-4 py-3 font-normal lg:table-cell";
+const dateCell = "hidden px-4 py-3 align-middle text-body text-text lg:table-cell";
+
 function Table({
   items,
   empty,
