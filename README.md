@@ -46,6 +46,24 @@ pnpm lint        # ESLint
 pnpm typecheck   # tsc --noEmit in every package
 ```
 
+### New API (`apps/api`, in progress)
+
+The NestJS API that replaces the visit counter. It is not in Docker Compose yet. Run it locally with the same `.env`:
+
+```bash
+pnpm --filter @dionysos/api build
+pnpm --filter @dionysos/api start      # listens on PORT (default 3000)
+curl http://127.0.0.1:3000/api/healthz # liveness, never touches the database
+curl http://127.0.0.1:3000/api/readyz  # readiness: database reachable and tables exist
+```
+
+- All routes live under the `/api` prefix.
+- It reads `DATABASE_URL` and `PORT` like the visit counter, and optionally `NODE_ENV` (`development` prints readable logs, `test` silences them). Startup fails with a clear message if `DATABASE_URL` is missing or invalid. The message never includes the URL.
+- It starts and keeps running while the database is down. `/api/healthz` stays `200`, and `/api/readyz` returns `503` until the database is reachable and the `products` and `stock_movements` tables exist. The tables are created by the migration step added in a later phase, never by the app.
+- Every error response has the shape `{ "statusCode", "error", "message" }`, for example `{ "statusCode": 503, "error": "Service Unavailable", "message": "database unavailable" }`. Unexpected errors return a generic `500` message and are logged, not shown to the client.
+- `SIGTERM` and `SIGINT` shut it down gracefully and close the database pool. It forces an exit after 10 seconds.
+- Logs are JSON, one line per request. `/api/healthz` requests are not logged.
+
 ### Backup and restore
 
 ```bash
