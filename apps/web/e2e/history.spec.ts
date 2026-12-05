@@ -15,8 +15,9 @@ test("the history opens and lists the movements with their reasons, newest first
   await openFiltered(page, sku);
   await page
     .getByRole("list", { name: "Products" })
-    .getByRole("button", { name: `History of ${name}` })
+    .getByRole("button", { name: `Actions for ${name}` })
     .click();
+  await page.getByRole("menuitem", { name: "History" }).click();
 
   const dialog = page.getByRole("dialog", { name: "History" });
   const rows = dialog.getByRole("listitem");

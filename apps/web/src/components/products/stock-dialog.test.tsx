@@ -2,7 +2,13 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Providers } from "@/app/providers";
-import { findLiveMessage, jsonResponse, mockViewport } from "@/test-utils";
+import {
+  findLiveMessage,
+  jsonResponse,
+  mockViewport,
+  pickRowAction,
+  rowActionOpener,
+} from "@/test-utils";
 import { ProductsPage } from "./products-page";
 
 vi.mock("next/navigation", () => ({
@@ -60,7 +66,7 @@ function renderPage() {
 type User = ReturnType<typeof userEvent.setup>;
 
 async function openAction(user: User, action: "Receive" | "Write off", name = MUG.name) {
-  await user.click(await screen.findByRole("button", { name: `${action} ${name}` }));
+  await pickRowAction(user, action, name);
   return screen.findByRole("dialog", { name: action });
 }
 
@@ -285,7 +291,7 @@ describe.each([
     await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
 
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-    expect(screen.getByRole("button", { name: `Receive ${MUG.name}` })).toHaveFocus();
+    expect(rowActionOpener(MUG.name)).toHaveFocus();
   });
 
   it("closes on Escape without sending anything", async () => {
@@ -305,8 +311,17 @@ describe.each([
     renderPage();
     await screen.findByText(PEN.name);
 
-    expect(screen.getByRole("button", { name: `Write off ${PEN.name}` })).toBeDisabled();
-    expect(screen.getByRole("button", { name: `Receive ${PEN.name}` })).toBeEnabled();
-    expect(screen.getByRole("button", { name: `Write off ${MUG.name}` })).toBeEnabled();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: `Actions for ${PEN.name}` }));
+    expect(await screen.findByRole("menuitem", { name: "Write off" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+    expect(screen.getByRole("menuitem", { name: "Receive" })).not.toHaveAttribute("aria-disabled");
+    await user.keyboard("{Escape}");
+    await user.click(screen.getByRole("button", { name: `Actions for ${MUG.name}` }));
+    expect(await screen.findByRole("menuitem", { name: "Write off" })).not.toHaveAttribute(
+      "aria-disabled",
+    );
   });
 });

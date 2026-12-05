@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from "react";
 
-/** Rows per request: cards on a phone are tall, so fewer of them; the table shows more. */
-export const PAGE_SIZE = { phone: 10, desktop: 20 } as const;
+/** Rows per request: cards on a phone are tall, so fewer of them; the table has a fixed height of this many rows. */
+export const PAGE_SIZE = { phone: 10, desktop: 7 } as const;
 
 const DESKTOP_QUERY = "(min-width: 768px)";
 

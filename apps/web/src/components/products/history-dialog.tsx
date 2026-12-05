@@ -2,8 +2,8 @@
 
 import type { Movement } from "@dionysos/shared";
 import { Banner } from "@/components/ui/banner";
-import { Button } from "@/components/ui/button";
-import { ChevronLeftIcon, ChevronRightIcon, MinusIcon, PlusIcon } from "@/components/ui/icons";
+import { MinusIcon, PlusIcon } from "@/components/ui/icons";
+import { Pagination } from "./pagination";
 import { ResponsiveDialog } from "@/components/ui/responsive-dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/cn";
@@ -45,7 +45,7 @@ function Cards({ items }: { items: Movement[] }) {
         const receive = movement.type === "RECEIVE";
         const Icon = receive ? PlusIcon : MinusIcon;
         return (
-          <li key={movement.id} className="flex gap-3 border-b border-border py-3 last:border-b-0">
+          <li key={movement.id} className="flex h-28 gap-3 border-b border-border py-3">
             <span
               aria-hidden="true"
               className={cn(
@@ -64,7 +64,12 @@ function Cards({ items }: { items: Movement[] }) {
               </div>
               <p className="text-small text-text-muted">Balance after: {movement.balanceAfter}</p>
               {movement.reason && (
-                <p className="mt-1 text-small break-words text-text">{movement.reason}</p>
+                <p
+                  title={movement.reason}
+                  className="mt-1 line-clamp-2 text-small break-words text-text"
+                >
+                  {movement.reason}
+                </p>
               )}
               <p className="text-caption text-text-muted">
                 {formatMovementDate(movement.createdAt)}
@@ -73,6 +78,10 @@ function Cards({ items }: { items: Movement[] }) {
           </li>
         );
       })}
+      {/* Fills a short page up to a full one, so the sheet keeps the same height. */}
+      {Array.from({ length: Math.max(0, HISTORY_PAGE_SIZE - items.length) }, (_, index) => (
+        <li key={`spacer-${index}`} aria-hidden="true" className="h-28" />
+      ))}
     </ul>
   );
 }
@@ -109,6 +118,14 @@ function Table({ items }: { items: Movement[] }) {
             </td>
             <td className="px-4 py-3 text-right">{movement.balanceAfter}</td>
             <td className="px-4 py-3 break-words">{movement.reason ?? "—"}</td>
+          </tr>
+        ))}
+        {/* Fills a short page up to a full one, so the dialog keeps the same height. */}
+        {Array.from({ length: Math.max(0, HISTORY_PAGE_SIZE - items.length) }, (_, index) => (
+          <tr key={`spacer-${index}`} aria-hidden="true" className="text-small">
+            <td colSpan={5} className="px-4 py-3">
+              &nbsp;
+            </td>
           </tr>
         ))}
       </tbody>
@@ -185,29 +202,15 @@ export function HistoryDialog({
         <div aria-busy={stale}>
           {desktop ? <Table items={data.items} /> : <Cards items={data.items} />}
         </div>
-        <nav aria-label="History pages" className="flex items-center justify-between gap-2">
-          <Button
-            variant="secondary"
-            className="px-4"
-            leadingIcon={<ChevronLeftIcon />}
-            disabled={page <= 1}
-            onClick={() => setPage(page - 1)}
-          >
-            Prev
-          </Button>
-          <p aria-live="polite" className="text-small text-text-muted">
-            {from}–{to} of {data.total}
-          </p>
-          <Button
-            variant="secondary"
-            className="px-4"
-            trailingIcon={<ChevronRightIcon />}
-            disabled={page >= pageCount}
-            onClick={() => setPage(page + 1)}
-          >
-            Next
-          </Button>
-        </nav>
+        <Pagination
+          label="History pages"
+          className=""
+          alwaysVisible
+          page={page}
+          pageCount={pageCount}
+          onPageChange={setPage}
+          range={{ from, to, total: data.total }}
+        />
       </>
     );
   }

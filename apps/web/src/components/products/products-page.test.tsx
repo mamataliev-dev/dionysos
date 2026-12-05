@@ -73,17 +73,17 @@ describe("ProductsPage", () => {
     expect(await screen.findByText("Product 1")).toBeInTheDocument();
     expect(requestedUrls(api)).toEqual(["/api/products?page=1&pageSize=10"]);
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
-    expect(screen.getByText("Page 1 of 3")).toBeInTheDocument();
+    expect(screen.getByText("1–10 of 25")).toBeInTheDocument();
   });
 
-  it("asks for 20 products on desktop and lists them in a table", async () => {
+  it("asks for 7 products on desktop and lists them in a table", async () => {
     mockViewport(true);
     const api = stubApi(25);
     renderPage();
 
     expect(await screen.findByRole("table")).toBeInTheDocument();
-    expect(requestedUrls(api)).toEqual(["/api/products?page=1&pageSize=20"]);
-    expect(screen.getByText("Page 1 of 2")).toBeInTheDocument();
+    expect(requestedUrls(api)).toEqual(["/api/products?page=1&pageSize=7"]);
+    expect(screen.getByText("1–7 of 25")).toBeInTheDocument();
   });
 
   it("shows a skeleton first, then pages with Next and Previous", async () => {
@@ -138,10 +138,10 @@ describe("ProductsPage", () => {
 
     act(() => viewport.set(true));
 
-    // 20 per page: item 21 is the first of page 2, and nothing was requested with page 3.
-    expect(await screen.findByText("Page 2 of 5")).toBeInTheDocument();
-    await waitFor(() => expect(requestedUrls(api)).toContain("/api/products?page=2&pageSize=20"));
-    expect(requestedUrls(api)).not.toContain("/api/products?page=3&pageSize=20");
+    // 7 per page: item 21 is the last of page 3 (items 15-21), and page 4 was not requested.
+    expect(await screen.findByText("15–21 of 100")).toBeInTheDocument();
+    await waitFor(() => expect(requestedUrls(api)).toContain("/api/products?page=3&pageSize=7"));
+    expect(requestedUrls(api)).not.toContain("/api/products?page=4&pageSize=7");
   });
 
   describe("search", () => {

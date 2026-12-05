@@ -1,6 +1,7 @@
 import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { pickRowAction } from "@/test-utils";
 import { ProductList } from "./product-list";
 
 const mug = { sku: "A-100", name: "Кружка белая", qty: 24 };
@@ -36,30 +37,58 @@ it("labels the table columns", () => {
 describe.each(["table", "cards"] as const)("ProductList actions as %s", (layout) => {
   it("has no actions unless a handler is given", () => {
     render(<ProductList items={items} layout={layout} />);
-    expect(screen.queryByRole("button", { name: /Receive/ })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Write off/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Actions for/ })).not.toBeInTheDocument();
   });
 
-  it("names each action after its product and reports the pick", async () => {
+  it("puts Receive, Write off and History in one menu per product and reports the pick", async () => {
     const onAction = vi.fn();
-    render(<ProductList items={items} layout={layout} onAction={onAction} />);
+    const onHistory = vi.fn();
+    const user = userEvent.setup();
+    render(<ProductList items={items} layout={layout} onAction={onAction} onHistory={onHistory} />);
 
-    await userEvent.click(screen.getByRole("button", { name: "Receive Кружка белая" }));
-    await userEvent.click(screen.getByRole("button", { name: "Write off Кружка белая" }));
+    expect(screen.queryByRole("button", { name: /^Receive/ })).not.toBeInTheDocument();
+    await pickRowAction(user, "Receive", "Кружка белая");
+    await pickRowAction(user, "Write off", "Кружка белая");
+    await pickRowAction(user, "History", "Кружка белая");
 
     expect(onAction).toHaveBeenNthCalledWith(1, mug, "receive");
     expect(onAction).toHaveBeenNthCalledWith(2, mug, "ship");
+    expect(onHistory).toHaveBeenCalledWith(mug);
   });
 
   it("turns Write off off at zero stock and keeps Receive on", async () => {
     const onAction = vi.fn();
+    const user = userEvent.setup();
     render(<ProductList items={items} layout={layout} onAction={onAction} />);
 
-    const writeOff = screen.getByRole("button", { name: "Write off Ручка гелевая синяя" });
-    expect(writeOff).toBeDisabled();
-    await userEvent.click(writeOff);
+    await user.click(screen.getByRole("button", { name: "Actions for Ручка гелевая синяя" }));
+    const writeOff = await screen.findByRole("menuitem", { name: "Write off" });
+    expect(writeOff).toHaveAttribute("aria-disabled", "true");
+    await user.click(writeOff);
     expect(onAction).not.toHaveBeenCalled();
-    expect(screen.getByRole("button", { name: "Receive Ручка гелевая синяя" })).toBeEnabled();
+    expect(screen.getByRole("menuitem", { name: "Receive" })).not.toHaveAttribute("aria-disabled");
+  });
+});
+
+describe("ProductList height", () => {
+  it("pads a short table page to seven rows", () => {
+    const { container } = render(<ProductList items={items} layout="table" onAction={vi.fn()} />);
+    expect(container.querySelectorAll("tr[aria-hidden=true]")).toHaveLength(5);
+  });
+
+  it("pads a short cards page to ten", () => {
+    const { container } = render(<ProductList items={items} layout="cards" onAction={vi.fn()} />);
+    expect(container.querySelectorAll("li[aria-hidden=true]")).toHaveLength(8);
+  });
+
+  it("adds no padding to a full table page", () => {
+    const full = Array.from({ length: 7 }, (_, index) => ({
+      sku: `S-${index}`,
+      name: `P${index}`,
+      qty: 1,
+    }));
+    const { container } = render(<ProductList items={full} layout="table" onAction={vi.fn()} />);
+    expect(container.querySelector("tr[aria-hidden=true]")).toBeNull();
   });
 });
 

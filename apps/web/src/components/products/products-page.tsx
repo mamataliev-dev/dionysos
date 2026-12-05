@@ -82,6 +82,10 @@ export function ProductsPage() {
     if (lastPage < view.page) setView({ page: lastPage, size: pageSize, term });
   }
 
+  // The page the rows on screen belong to: it lags behind `view.page` while the next page loads.
+  const [shownPage, setShownPage] = useState(view.page);
+  if (data && !query.isPlaceholderData && shownPage !== view.page) setShownPage(view.page);
+
   const pageCount = data && pageSize !== null ? Math.ceil(data.total / pageSize) : 0;
 
   const banner = isError ? (
@@ -154,6 +158,12 @@ export function ProductsPage() {
         <Pagination
           page={view.page}
           pageCount={pageCount}
+          alwaysVisible
+          range={{
+            from: (view.page - 1) * (pageSize ?? 0) + 1,
+            to: (view.page - 1) * (pageSize ?? 0) + data.items.length,
+            total: data.total,
+          }}
           onPageChange={(page) => setView((current) => ({ ...current, page }))}
         />
       </>

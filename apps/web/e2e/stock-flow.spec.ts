@@ -32,8 +32,9 @@ test("add a product, then receive and write off", async ({ page }) => {
 
   // Receive 5.
   await card(page, sku)
-    .getByRole("button", { name: `Receive ${name}` })
+    .getByRole("button", { name: `Actions for ${name}` })
     .click();
+  await page.getByRole("menuitem", { name: "Receive" }).click();
   const receive = page.getByRole("dialog", { name: "Receive" });
   await receive.getByLabel("Quantity").fill("5");
   await receive.getByLabel("Reason (optional)").fill("First delivery");
@@ -45,8 +46,9 @@ test("add a product, then receive and write off", async ({ page }) => {
 
   // Write off 2.
   await card(page, sku)
-    .getByRole("button", { name: `Write off ${name}` })
+    .getByRole("button", { name: `Actions for ${name}` })
     .click();
+  await page.getByRole("menuitem", { name: "Write off" }).click();
   const writeOff = page.getByRole("dialog", { name: "Write off" });
   await writeOff.getByLabel("Quantity").fill("2");
   await writeOff.getByRole("button", { name: "Write off 2" }).click();
@@ -70,8 +72,9 @@ test("writing off more than the stock shows the server's message and restores th
 
   // The form allows 3. A second "tab" then takes 2, so the page's balance is stale.
   await card(page, sku)
-    .getByRole("button", { name: `Write off ${name}` })
+    .getByRole("button", { name: `Actions for ${name}` })
     .click();
+  await page.getByRole("menuitem", { name: "Write off" }).click();
   const writeOff = page.getByRole("dialog", { name: "Write off" });
   await writeOff.getByLabel("Quantity").fill("3");
   expect((await request.post(`/api/products/${sku}/ship`, { data: { qty: 2 } })).ok()).toBe(true);

@@ -2,7 +2,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Providers } from "@/app/providers";
-import { jsonResponse, mockViewport } from "@/test-utils";
+import { jsonResponse, mockViewport, pickRowAction, rowActionOpener } from "@/test-utils";
 import { formatMovementDate } from "./history-dialog";
 import { ProductsPage } from "./products-page";
 
@@ -61,7 +61,7 @@ async function openHistory() {
       <ProductsPage />
     </Providers>,
   );
-  await user.click(await screen.findByRole("button", { name: "History of Кружка белая" }));
+  await pickRowAction(user, "History", "Кружка белая");
   return { user, dialog: await screen.findByRole("dialog", { name: "History" }) };
 }
 
@@ -154,20 +154,20 @@ describe("HistoryDialog", () => {
     expect(within(dialog).queryByText("Can't reach the server")).not.toBeInTheDocument();
   });
 
-  it("pages with Next and Prev", async () => {
+  it("pages with Next and Previous", async () => {
     const rows = Array.from({ length: 12 }, (_, i) => move(12 - i, { balanceAfter: 100 + i }));
     const mock = stubApi(() => rows);
     const { user, dialog } = await openHistory();
 
     expect(await within(dialog).findByText("1–10 of 12")).toBeInTheDocument();
-    expect(within(dialog).getByRole("button", { name: "Prev" })).toBeDisabled();
+    expect(within(dialog).getByRole("button", { name: "Previous" })).toBeDisabled();
 
     await user.click(within(dialog).getByRole("button", { name: "Next" }));
     expect(await within(dialog).findByText("11–12 of 12")).toBeInTheDocument();
     expect(historyUrls(mock)).toContain("/api/products/A-100/history?page=2&pageSize=10");
     expect(within(dialog).getByRole("button", { name: "Next" })).toBeDisabled();
 
-    await user.click(within(dialog).getByRole("button", { name: "Prev" }));
+    await user.click(within(dialog).getByRole("button", { name: "Previous" }));
     expect(await within(dialog).findByText("1–10 of 12")).toBeInTheDocument();
   });
 
@@ -179,7 +179,7 @@ describe("HistoryDialog", () => {
     await user.keyboard("{Escape}");
 
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-    expect(screen.getByRole("button", { name: "History of Кружка белая" })).toHaveFocus();
+    expect(rowActionOpener("Кружка белая")).toHaveFocus();
   });
 });
 

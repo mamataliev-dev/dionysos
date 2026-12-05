@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { axe } from "vitest-axe";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ProductsPage } from "@/components/products/products-page";
-import { jsonResponse, mockViewport } from "@/test-utils";
+import { jsonResponse, mockViewport, pickRowAction } from "@/test-utils";
 import { Providers } from "./providers";
 
 vi.mock("next/navigation", () => ({
@@ -86,11 +86,11 @@ describe.each([
     expect((await run(await screen.findByRole("dialog"))).violations).toEqual([]);
     await userEvent.keyboard("{Escape}");
 
-    await userEvent.click(screen.getByRole("button", { name: "Receive Кружка белая" }));
+    await pickRowAction(userEvent.setup(), "Receive", "Кружка белая");
     expect((await run(await screen.findByRole("dialog"))).violations).toEqual([]);
     await userEvent.keyboard("{Escape}");
 
-    await userEvent.click(screen.getByRole("button", { name: "History of Кружка белая" }));
+    await pickRowAction(userEvent.setup(), "History", "Кружка белая");
     await screen.findByText("Damaged");
     expect((await run(screen.getByRole("dialog"))).violations).toEqual([]);
   });

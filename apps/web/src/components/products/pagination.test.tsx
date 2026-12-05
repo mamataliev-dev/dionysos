@@ -23,6 +23,21 @@ describe("Pagination", () => {
     expect(screen.getByRole("button", { name: "Next" })).toBeDisabled();
   });
 
+  it("shows a range, and stays for a single page when asked to", () => {
+    render(
+      <Pagination
+        page={1}
+        pageCount={1}
+        onPageChange={vi.fn()}
+        range={{ from: 1, to: 3, total: 3 }}
+        alwaysVisible
+      />,
+    );
+    expect(screen.getByText("1–3 of 3")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Previous" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Next" })).toBeDisabled();
+  });
+
   it("renders nothing for a single page", () => {
     const { container } = render(<Pagination page={1} pageCount={1} onPageChange={vi.fn()} />);
     expect(container).toBeEmptyDOMElement();

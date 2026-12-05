@@ -1,8 +1,9 @@
 import type { Product } from "@dionysos/shared";
 import { useEffect, useState, type ReactNode } from "react";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { ActionMenu } from "@/components/ui/action-menu";
 import { AlertIcon, HistoryIcon, MinusIcon, PlusIcon } from "@/components/ui/icons";
+import { PAGE_SIZE } from "@/lib/use-page-size";
 import { cn } from "@/lib/cn";
 import type { StockKind } from "./stock-form-schema";
 
@@ -50,65 +51,35 @@ function Balance({ qty }: { qty: number }) {
   );
 }
 
-// From md to lg the table has little room, so its action buttons show only their icon. The
-// accessible name is the aria-label, so nothing changes for assistive tech.
-const tableAction = "px-4 max-lg:px-0";
-
-function Label({ table, children }: { table: boolean; children: ReactNode }) {
-  return table ? <span className="max-lg:sr-only">{children}</span> : <>{children}</>;
-}
-
 /**
- * Receive and Write off for one product. The names include the product, because a page has many
- * of them. A write-off is off when there is nothing to write off.
+ * The three-dots menu of one product: Receive, Write off and History. Its name includes the
+ * product, because a page has many of them. A write-off is off when there is nothing to write off.
  */
-function StockActions({
+function RowActions({
   product,
   onAction,
   onHistory,
-  layout,
 }: {
   product: Product;
   onAction: StockActionHandler;
   onHistory?: HistoryHandler;
-  layout: ListLayout;
 }) {
-  const table = layout === "table";
-  const variant = (kind: StockKind) =>
-    table ? "secondary" : kind === "receive" ? "receive" : "writeOff";
   return (
-    <>
-      <Button
-        variant={variant("receive")}
-        leadingIcon={table ? <PlusIcon /> : undefined}
-        aria-label={`Receive ${product.name}`}
-        className={table ? tableAction : "flex-auto px-4"}
-        onClick={() => onAction(product, "receive")}
-      >
-        <Label table={table}>Receive</Label>
-      </Button>
-      <Button
-        variant={variant("ship")}
-        leadingIcon={table ? <MinusIcon /> : undefined}
-        aria-label={`Write off ${product.name}`}
-        className={table ? tableAction : "flex-auto px-4"}
-        disabled={product.qty === 0}
-        onClick={() => onAction(product, "ship")}
-      >
-        <Label table={table}>Write off</Label>
-      </Button>
-      {onHistory && (
-        <Button
-          variant="link"
-          leadingIcon={<HistoryIcon />}
-          aria-label={`History of ${product.name}`}
-          className={table ? "max-lg:px-0" : "px-3"}
-          onClick={() => onHistory(product)}
-        >
-          <Label table={table}>History</Label>
-        </Button>
-      )}
-    </>
+    <ActionMenu
+      label={`Actions for ${product.name}`}
+      items={[
+        { label: "Receive", icon: <PlusIcon />, onSelect: () => onAction(product, "receive") },
+        {
+          label: "Write off",
+          icon: <MinusIcon />,
+          disabled: product.qty === 0,
+          onSelect: () => onAction(product, "ship"),
+        },
+        ...(onHistory
+          ? [{ label: "History", icon: <HistoryIcon />, onSelect: () => onHistory(product) }]
+          : []),
+      ]}
+    />
   );
 }
 
@@ -145,11 +116,8 @@ function Table({
               In stock
             </th>
             {onAction && (
-              <th
-                scope="col"
-                className="w-(--size-actions-icons) px-4 py-3 text-right font-normal lg:w-[420px]"
-              >
-                Actions
+              <th scope="col" className="w-24 px-4 py-3 text-right font-normal">
+                <span className="sr-only">Actions</span>
               </th>
             )}
           </tr>
@@ -168,7 +136,7 @@ function Table({
               <tr
                 key={product.sku}
                 className={cn(
-                  "h-16 border-b border-border last:border-b-0",
+                  "h-18 border-b border-border",
                   out ? "bg-danger-tint" : "hover:bg-surface",
                 )}
               >
@@ -186,19 +154,21 @@ function Table({
                 </td>
                 {onAction && (
                   <td className="px-4 py-3 align-middle">
-                    <div className="flex items-center justify-end gap-2">
-                      <StockActions
-                        product={product}
-                        onAction={onAction}
-                        onHistory={onHistory}
-                        layout="table"
-                      />
+                    <div className="flex items-center justify-end">
+                      <RowActions product={product} onAction={onAction} onHistory={onHistory} />
                     </div>
                   </td>
                 )}
               </tr>
             );
           })}
+          {/* Fills a short page up to a full one, so the table keeps the same height. */}
+          {items.length > 0 &&
+            Array.from({ length: Math.max(0, PAGE_SIZE.desktop - items.length) }, (_, index) => (
+              <tr key={`spacer-${index}`} aria-hidden="true" className="h-18">
+                <td colSpan={columns} className="p-0" />
+              </tr>
+            ))}
         </tbody>
       </table>
     </div>
@@ -219,40 +189,35 @@ function Cards({
       {items.map((product) => {
         const out = product.qty === 0;
         return (
+          // A fixed height, so every page of cards is as tall as a full one.
           <li
             key={product.sku}
             className={cn(
-              "flex flex-col gap-3 rounded-container border p-4",
+              "flex h-28 items-center gap-3 rounded-container border p-4",
               out ? "border-danger-tint bg-danger-tint" : "border-border bg-bg",
             )}
           >
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0">
-                <p className="text-body break-words text-text">{product.name}</p>
-                <p className="font-mono text-sku break-words text-text-muted">{product.sku}</p>
-              </div>
-              <div className="flex shrink-0 flex-col items-end">
-                <Balance qty={product.qty} />
-                {out ? (
-                  <span className="text-caption text-danger">Out of stock</span>
-                ) : (
-                  <span className="text-caption text-text-muted">in stock</span>
-                )}
-              </div>
+            <div className="min-w-0 flex-1">
+              <p className="line-clamp-2 text-body break-words text-text">{product.name}</p>
+              <p className="truncate font-mono text-sku text-text-muted">{product.sku}</p>
             </div>
-            {onAction && (
-              <div className="flex flex-wrap gap-3">
-                <StockActions
-                  product={product}
-                  onAction={onAction}
-                  onHistory={onHistory}
-                  layout="cards"
-                />
-              </div>
-            )}
+            <div className="flex shrink-0 flex-col items-end">
+              <Balance qty={product.qty} />
+              {out ? (
+                <span className="text-caption text-danger">Out of stock</span>
+              ) : (
+                <span className="text-caption text-text-muted">in stock</span>
+              )}
+            </div>
+            {onAction && <RowActions product={product} onAction={onAction} onHistory={onHistory} />}
           </li>
         );
       })}
+      {/* Fills a short page up to a full one, so the list keeps the same height. */}
+      {items.length > 0 &&
+        Array.from({ length: Math.max(0, PAGE_SIZE.phone - items.length) }, (_, index) => (
+          <li key={`spacer-${index}`} aria-hidden="true" className="h-28" />
+        ))}
     </ul>
   );
 }

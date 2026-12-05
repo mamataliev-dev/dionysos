@@ -1,4 +1,5 @@
 import { screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { vi } from "vitest";
 
 /**
@@ -38,4 +39,21 @@ export function jsonResponse(body: unknown, status = 200) {
     status,
     headers: { "Content-Type": "application/json" },
   });
+}
+
+export type RowAction = "Receive" | "Write off" | "History";
+
+/** The row's three-dots button, where every row action starts, on a phone and on desktop. */
+export function rowActionOpener(name: string): HTMLElement {
+  return screen.getByRole("button", { name: `Actions for ${name}` });
+}
+
+/** Picks a row action as a user would: opens the row's three-dots menu and chooses the item. */
+export async function pickRowAction(
+  user: ReturnType<typeof userEvent.setup>,
+  action: RowAction,
+  name: string,
+) {
+  await user.click(await screen.findByRole("button", { name: `Actions for ${name}` }));
+  await user.click(await screen.findByRole("menuitem", { name: action }));
 }
