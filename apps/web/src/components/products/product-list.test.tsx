@@ -92,6 +92,15 @@ it("shows when each product was created and last updated", () => {
   expect(within(row).getByText(formatDate(mug.updatedAt))).toBeInTheDocument();
 });
 
+it("shows the dates on a phone card and no 0 for zero stock", () => {
+  render(<ProductList items={[mug, pen]} layout="cards" />);
+  expect(screen.getAllByText(`Created ${formatDate(mug.createdAt)}`)).toHaveLength(2);
+  expect(screen.getAllByText(`Updated ${formatDate(mug.updatedAt)}`)).toHaveLength(2);
+  const row = screen.getByText("Ручка гелевая синяя").closest("li") as HTMLElement;
+  expect(within(row).getByText("Out of stock")).toBeInTheDocument();
+  expect(within(row).getByTestId("balance")).toHaveClass("sr-only");
+});
+
 describe("ProductList height", () => {
   it("pads a short table page to seven rows", () => {
     const { container } = render(<ProductList items={items} layout="table" onAction={vi.fn()} />);

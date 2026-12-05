@@ -34,7 +34,16 @@ function useChangeHighlight(qty: number): boolean {
   return highlighted;
 }
 
-function Balance({ qty, plain = false }: { qty: number; plain?: boolean }) {
+function Balance({
+  qty,
+  plain = false,
+  large = false,
+}: {
+  qty: number;
+  plain?: boolean;
+  /** A bigger number, for the phone card. The icon keeps its size. */
+  large?: boolean;
+}) {
   const out = qty === 0;
   const highlighted = useChangeHighlight(qty);
   return (
@@ -50,7 +59,7 @@ function Balance({ qty, plain = false }: { qty: number; plain?: boolean }) {
       <span
         data-testid="balance"
         className={cn(
-          plain ? "text-body" : "text-qty",
+          plain ? (large ? "text-title" : "text-body") : "text-qty",
           out ? "text-danger" : "text-text",
           // The table shows the icon and "Out of stock" instead of a 0; screen readers still get it.
           plain && out && "sr-only",
@@ -220,18 +229,24 @@ function Cards({
           <li
             key={product.sku}
             className={cn(
-              "flex h-28 items-center gap-3 rounded-container border p-4",
+              "flex h-36 items-center gap-3 rounded-container border p-4",
               out ? "border-danger-tint bg-danger-tint" : "border-border bg-bg",
             )}
           >
             <div className="min-w-0 flex-1">
               <p className="line-clamp-2 text-body break-words text-text">{product.name}</p>
               <p className="truncate font-mono text-sku text-text-muted">{product.sku}</p>
+              <p className="truncate text-small text-text-muted">
+                Created {formatDate(product.createdAt)}
+              </p>
+              <p className="truncate text-small text-text-muted">
+                Updated {formatDate(product.updatedAt)}
+              </p>
             </div>
-            <div className="flex shrink-0 flex-col items-end">
-              <Balance qty={product.qty} />
+            <div className="flex shrink-0 flex-col items-center">
+              <Balance qty={product.qty} plain large />
               {out ? (
-                <span className="text-caption text-danger">Out of stock</span>
+                <Badge className="py-0">Out of stock</Badge>
               ) : (
                 <span className="text-caption text-text-muted">in stock</span>
               )}
@@ -243,7 +258,7 @@ function Cards({
       {/* Fills a short page up to a full one, so the list keeps the same height. */}
       {items.length > 0 &&
         Array.from({ length: Math.max(0, PAGE_SIZE.phone - items.length) }, (_, index) => (
-          <li key={`spacer-${index}`} aria-hidden="true" className="h-28" />
+          <li key={`spacer-${index}`} aria-hidden="true" className="h-36" />
         ))}
     </ul>
   );
