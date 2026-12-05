@@ -142,7 +142,12 @@ export function ProductsPage() {
       {showSearch && (
         <div className="sticky top-(--size-topbar) z-10 bg-bg md:static md:bg-transparent">
           <div className="mx-auto w-full max-w-[1100px] px-4 py-3 md:pt-8 md:pb-0">
-            <SearchBar value={input} onChange={setInput} loading={stale} className="md:w-(--size-search-width)" />
+            <SearchBar
+              value={input}
+              onChange={setInput}
+              loading={stale}
+              className="md:w-(--size-search-width)"
+            />
           </div>
         </div>
       )}
