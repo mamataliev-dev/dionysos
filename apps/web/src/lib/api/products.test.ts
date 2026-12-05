@@ -1,9 +1,45 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { jsonResponse } from "@/test-utils";
 import { ApiError } from "./errors";
-import { listProducts } from "./products";
+import { createProduct, listProducts } from "./products";
 
 afterEach(() => vi.unstubAllGlobals());
+
+describe("createProduct", () => {
+  it("posts the product as JSON and returns the created one", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(jsonResponse({ sku: "B-200", name: "Чайник", qty: 0 }, 201));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const product = await createProduct({ sku: "B-200", name: "Чайник" });
+
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe("/api/products");
+    expect(init.method).toBe("POST");
+    expect(JSON.parse(String(init.body))).toEqual({ sku: "B-200", name: "Чайник" });
+    expect(product).toEqual({ sku: "B-200", name: "Чайник", qty: 0 });
+  });
+
+  it("keeps the status and message of a duplicate SKU", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockResolvedValue(
+          jsonResponse(
+            { statusCode: 409, message: "A product with SKU a-100 already exists" },
+            409,
+          ),
+        ),
+    );
+    await expect(createProduct({ sku: "a-100", name: "x" })).rejects.toMatchObject({
+      kind: "rejected",
+      status: 409,
+      message: "A product with SKU a-100 already exists",
+    });
+  });
+});
 
 describe("listProducts", () => {
   it("asks for the page and size and returns the parsed page", async () => {
