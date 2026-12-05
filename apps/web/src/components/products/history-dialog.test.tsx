@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Providers } from "@/app/providers";
 import { jsonResponse, mockViewport, pickRowAction, rowActionOpener } from "@/test-utils";
-import { formatMovementDate } from "./history-dialog";
+import { formatDateTime } from "@/lib/format-date";
 import { ProductsPage } from "./products-page";
 
 vi.mock("next/navigation", () => ({
@@ -19,7 +19,13 @@ type Row = {
   createdAt: string;
 };
 
-const MUG = { sku: "A-100", name: "Кружка белая", qty: 12 };
+const MUG = {
+  sku: "A-100",
+  name: "Кружка белая",
+  qty: 12,
+  createdAt: "2026-12-05T10:00:00.000Z",
+  updatedAt: "2026-12-06T09:30:00.000Z",
+};
 
 const move = (id: number, over: Partial<Row> = {}): Row => ({
   id,
@@ -183,9 +189,9 @@ describe("HistoryDialog", () => {
   });
 });
 
-describe("formatMovementDate", () => {
+describe("formatDateTime", () => {
   it("writes day.month.year, hours:minutes", () => {
     const date = new Date(2026, 11, 4, 14, 32).toISOString();
-    expect(formatMovementDate(date)).toBe("04.12.2026, 14:32");
+    expect(formatDateTime(date)).toBe("04.12.2026, 14:32");
   });
 });

@@ -12,6 +12,12 @@ import { PrismaService, isUnavailable } from "../src/prisma/prisma.service";
 import { escapeLike } from "../src/products/sku";
 import { configureApp } from "../src/setup";
 
+const AT = {
+  createdAt: new Date("2026-12-05T10:00:00.000Z"),
+  updatedAt: new Date("2026-12-06T09:30:00.000Z"),
+};
+const AT_JSON = { createdAt: AT.createdAt.toISOString(), updatedAt: AT.updatedAt.toISOString() };
+
 // Prisma faked: these tests check routes, validation, error bodies and the
 // arguments passed to the client. The real queries are checked in
 // stock.e2e-spec.ts against a real database.
@@ -66,12 +72,12 @@ describe("products and stock routes (database faked)", () => {
 
   describe("POST /api/products", () => {
     it("creates a product and returns 201", async () => {
-      fake.product.create.mockResolvedValue({ sku: "A-100", name: "Mug", qty: 0 });
+      fake.product.create.mockResolvedValue({ sku: "A-100", name: "Mug", qty: 0, ...AT });
       const res = await http()
         .post("/api/products")
         .send({ sku: "A-100", name: "  Mug " })
         .expect(201);
-      expect(res.body).toEqual({ sku: "A-100", name: "Mug", qty: 0 });
+      expect(res.body).toEqual({ sku: "A-100", name: "Mug", qty: 0, ...AT_JSON });
       expect(fake.product.create.mock.calls[0][0].data).toEqual({ sku: "A-100", name: "Mug" });
     });
 
@@ -123,9 +129,12 @@ describe("products and stock routes (database faked)", () => {
     };
 
     it("returns a page with defaults and the total, in one snapshot", async () => {
-      list([{ sku: "A-100", name: "Mug", qty: 3 }], 41);
+      list([{ sku: "A-100", name: "Mug", qty: 3, ...AT }], 41);
       const res = await http().get("/api/products").expect(200);
-      expect(res.body).toEqual({ items: [{ sku: "A-100", name: "Mug", qty: 3 }], total: 41 });
+      expect(res.body).toEqual({
+        items: [{ sku: "A-100", name: "Mug", qty: 3, ...AT_JSON }],
+        total: 41,
+      });
       const args = fake.product.findMany.mock.calls[0][0];
       expect(args).toMatchObject({ where: {}, skip: 0, take: 20 });
       expect(args.orderBy).toEqual([{ sku: "asc" }, { id: "asc" }]);
@@ -191,12 +200,12 @@ describe("products and stock routes (database faked)", () => {
 
     it("receive increments in the database and records the movement", async () => {
       fake.product.findFirst.mockResolvedValue({ id: 7 });
-      fake.product.update.mockResolvedValue({ id: 7, sku: "A-100", name: "Mug", qty: 9 });
+      fake.product.update.mockResolvedValue({ id: 7, sku: "A-100", name: "Mug", qty: 9, ...AT });
       const res = await http()
         .post("/api/products/a-100/receive")
         .send({ qty: 4, reason: "delivery" })
         .expect(200);
-      expect(res.body).toEqual({ sku: "A-100", name: "Mug", qty: 9 });
+      expect(res.body).toEqual({ sku: "A-100", name: "Mug", qty: 9, ...AT_JSON });
       expect(fake.product.findFirst.mock.calls[0][0].where).toEqual({
         sku: { equals: "a-100", mode: "insensitive" },
       });
@@ -215,7 +224,7 @@ describe("products and stock routes (database faked)", () => {
 
     it("accepts a reason of exactly 255 characters", async () => {
       fake.product.findFirst.mockResolvedValue({ id: 7 });
-      fake.product.update.mockResolvedValue({ id: 7, sku: "A-100", name: "Mug", qty: 1 });
+      fake.product.update.mockResolvedValue({ id: 7, sku: "A-100", name: "Mug", qty: 1, ...AT });
       await http()
         .post("/api/products/A-100/receive")
         .send({ qty: 1, reason: "x".repeat(255) })
@@ -237,9 +246,9 @@ describe("products and stock routes (database faked)", () => {
 
     it("ship is one conditional update, then records the movement", async () => {
       fake.product.updateMany.mockResolvedValue({ count: 1 });
-      fake.product.findFirst.mockResolvedValue({ id: 7, sku: "A-100", name: "Mug", qty: 3 });
+      fake.product.findFirst.mockResolvedValue({ id: 7, sku: "A-100", name: "Mug", qty: 3, ...AT });
       const res = await http().post("/api/products/A-100/ship").send({ qty: 2 }).expect(200);
-      expect(res.body).toEqual({ sku: "A-100", name: "Mug", qty: 3 });
+      expect(res.body).toEqual({ sku: "A-100", name: "Mug", qty: 3, ...AT_JSON });
       expect(fake.product.updateMany.mock.calls[0][0]).toEqual({
         where: { sku: { equals: "A-100", mode: "insensitive" }, qty: { gte: 2 } },
         data: { qty: { decrement: 2 } },
@@ -254,7 +263,7 @@ describe("products and stock routes (database faked)", () => {
 
     it("ship returns 409 with the available quantity when stock is too low", async () => {
       fake.product.updateMany.mockResolvedValue({ count: 0 });
-      fake.product.findFirst.mockResolvedValue({ id: 7, sku: "A-100", name: "Mug", qty: 2 });
+      fake.product.findFirst.mockResolvedValue({ id: 7, sku: "A-100", name: "Mug", qty: 2, ...AT });
       const res = await http().post("/api/products/A-100/ship").send({ qty: 5 }).expect(409);
       expect(res.body.message).toBe("Not enough stock: 2 available, 5 requested");
       expect(fake.stockMovement.create).not.toHaveBeenCalled();

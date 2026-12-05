@@ -65,6 +65,8 @@ export class ProductDto {
   @ApiProperty({ example: "A-100" }) sku!: string;
   @ApiProperty({ example: "White mug" }) name!: string;
   @ApiProperty({ example: 12 }) qty!: number;
+  @ApiProperty({ example: "2026-12-05T10:00:00.000Z" }) createdAt!: string;
+  @ApiProperty({ example: "2026-12-06T09:30:00.000Z" }) updatedAt!: string;
 }
 
 export class ProductPageDto {

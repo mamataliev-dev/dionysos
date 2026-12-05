@@ -5,6 +5,7 @@ import { ActionMenu } from "@/components/ui/action-menu";
 import { AlertIcon, HistoryIcon, MinusIcon, PlusIcon } from "@/components/ui/icons";
 import { PAGE_SIZE } from "@/lib/use-page-size";
 import { cn } from "@/lib/cn";
+import { formatDate } from "@/lib/format-date";
 import type { StockKind } from "./stock-form-schema";
 
 export type ListLayout = "table" | "cards";
@@ -33,7 +34,7 @@ function useChangeHighlight(qty: number): boolean {
   return highlighted;
 }
 
-function Balance({ qty }: { qty: number }) {
+function Balance({ qty, plain = false }: { qty: number; plain?: boolean }) {
   const out = qty === 0;
   const highlighted = useChangeHighlight(qty);
   return (
@@ -43,8 +44,18 @@ function Balance({ qty }: { qty: number }) {
         highlighted && "bg-accent-tint",
       )}
     >
-      {out && <AlertIcon className="text-danger" aria-hidden="true" />}
-      <span data-testid="balance" className={cn("text-qty", out ? "text-danger" : "text-text")}>
+      {out && (
+        <AlertIcon size={plain ? 20 : undefined} className="text-danger" aria-hidden="true" />
+      )}
+      <span
+        data-testid="balance"
+        className={cn(
+          plain ? "text-body" : "text-qty",
+          out ? "text-danger" : "text-text",
+          // The table shows the icon and "Out of stock" instead of a 0; screen readers still get it.
+          plain && out && "sr-only",
+        )}
+      >
         {qty}
       </span>
     </span>
@@ -83,6 +94,10 @@ function RowActions({
   );
 }
 
+// The date columns need room, so they show from lg (1024 px) up.
+const dateHead = "hidden w-[130px] px-4 py-3 font-normal lg:table-cell";
+const dateCell = "hidden px-4 py-3 align-middle text-body text-text lg:table-cell";
+
 function Table({
   items,
   empty,
@@ -94,7 +109,9 @@ function Table({
   onAction?: StockActionHandler;
   onHistory?: HistoryHandler;
 }) {
-  const columns = onAction ? 4 : 3;
+  // Counts the two date columns, which are hidden below lg. A span larger than the visible
+  // column count is clamped by the browser, so one number works at every width.
+  const columns = (onAction ? 4 : 3) + 2;
   return (
     <div className="overflow-hidden rounded-container border border-border bg-bg">
       <table aria-label="Products" className="w-full table-fixed border-collapse">
@@ -105,6 +122,12 @@ function Table({
             </th>
             <th scope="col" className="px-4 py-3 font-normal">
               Name
+            </th>
+            <th scope="col" className={dateHead}>
+              Created at
+            </th>
+            <th scope="col" className={dateHead}>
+              Updated at
             </th>
             <th
               scope="col"
@@ -140,16 +163,20 @@ function Table({
                   out ? "bg-danger-tint" : "hover:bg-surface",
                 )}
               >
-                <td className="px-4 py-4 align-middle font-mono text-sku break-words text-text-muted">
+                <td className="px-4 py-4 align-middle text-body break-words text-text">
                   {product.sku}
                 </td>
                 <td className="px-4 py-4 align-middle text-body break-words text-text">
                   {product.name}
                 </td>
-                <td className="px-4 py-3 align-middle">
-                  <div className="flex items-center justify-end gap-3">
-                    {out && <Badge>Out of stock</Badge>}
-                    <Balance qty={product.qty} />
+                <td className={dateCell}>{formatDate(product.createdAt)}</td>
+                <td className={dateCell}>{formatDate(product.updatedAt)}</td>
+                <td className="px-4 py-2 align-middle">
+                  <div className="flex justify-end">
+                    <div className="flex flex-col items-center">
+                      <Balance qty={product.qty} plain />
+                      {out && <Badge className="py-0">Out of stock</Badge>}
+                    </div>
                   </div>
                 </td>
                 {onAction && (

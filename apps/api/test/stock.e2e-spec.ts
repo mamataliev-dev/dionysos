@@ -1,5 +1,7 @@
 import { describeDb, useRealDatabase } from "./db-helpers";
 
+const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
+
 // Runs the real SQL for receive, write-off and history. Needs a migrated PostgreSQL and is
 // skipped when TEST_DATABASE_URL is not set. It EMPTIES products and stock_movements.
 describeDb("stock (real database)", () => {
@@ -8,7 +10,13 @@ describeDb("stock (real database)", () => {
   it("receives stock, finds the product in any letter case, and records the movement", async () => {
     await create("A-100").expect(201);
     const res = await receive("a-100", { qty: 5, reason: "delivery" }).expect(200);
-    expect(res.body).toEqual({ sku: "A-100", name: "Widget", qty: 5 });
+    expect(res.body).toEqual({
+      sku: "A-100",
+      name: "Widget",
+      qty: 5,
+      createdAt: expect.stringMatching(ISO),
+      updatedAt: expect.stringMatching(ISO),
+    });
     const { rows } = await db().query(
       "SELECT type, qty, balance_after, reason FROM stock_movements",
     );

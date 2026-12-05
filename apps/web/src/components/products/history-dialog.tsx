@@ -7,6 +7,7 @@ import { Pagination } from "./pagination";
 import { ResponsiveDialog } from "@/components/ui/responsive-dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/cn";
+import { formatDateTime } from "@/lib/format-date";
 import { errorMessage, isServerDown, SERVER_DOWN_MESSAGE } from "@/lib/api/errors";
 import { HISTORY_PAGE_SIZE, useMovements } from "@/lib/api/use-movements";
 import { useIsDesktop } from "@/lib/use-page-size";
@@ -19,19 +20,6 @@ export interface HistoryTarget {
 
 const TYPE_LABEL = { RECEIVE: "Received", SHIP: "Written off" } as const;
 const SKELETON_ROWS = 5;
-
-const dateFormat = new Intl.DateTimeFormat("en-GB", {
-  day: "2-digit",
-  month: "2-digit",
-  year: "numeric",
-  hour: "2-digit",
-  minute: "2-digit",
-  hour12: false,
-});
-
-export function formatMovementDate(iso: string): string {
-  return dateFormat.format(new Date(iso)).replace(/\//g, ".");
-}
 
 const signedQty = (movement: Movement) =>
   movement.type === "RECEIVE" ? `+${movement.qty}` : `−${movement.qty}`;
@@ -71,9 +59,7 @@ function Cards({ items }: { items: Movement[] }) {
                   {movement.reason}
                 </p>
               )}
-              <p className="text-caption text-text-muted">
-                {formatMovementDate(movement.createdAt)}
-              </p>
+              <p className="text-caption text-text-muted">{formatDateTime(movement.createdAt)}</p>
             </div>
           </li>
         );
@@ -111,7 +97,7 @@ function Table({ items }: { items: Movement[] }) {
       <tbody>
         {items.map((movement) => (
           <tr key={movement.id} className="border-b border-border text-small text-text">
-            <td className="px-4 py-3">{formatMovementDate(movement.createdAt)}</td>
+            <td className="px-4 py-3">{formatDateTime(movement.createdAt)}</td>
             <td className="px-4 py-3">{TYPE_LABEL[movement.type]}</td>
             <td className={cn("px-4 py-3 text-right", qtyColor(movement))}>
               {signedQty(movement)}

@@ -25,7 +25,13 @@ describe("useMovements", () => {
       "fetch",
       vi.fn(async (url: string, init?: RequestInit) =>
         init?.method === "POST"
-          ? jsonResponse({ sku: "A-100", name: "x", qty: 2 })
+          ? jsonResponse({
+              sku: "A-100",
+              name: "x",
+              qty: 2,
+              createdAt: "2026-12-05T10:00:00.000Z",
+              updatedAt: "2026-12-06T09:30:00.000Z",
+            })
           : url.includes("/history")
             ? jsonResponse({ items: rows, total: rows.length })
             : jsonResponse({ items: [], total: 0 }),

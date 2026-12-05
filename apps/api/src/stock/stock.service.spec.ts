@@ -2,6 +2,12 @@ import { ConflictException, NotFoundException } from "@nestjs/common";
 import { createPrismaFake, prismaError } from "../../test/prisma-fake";
 import { StockService } from "./stock.service";
 
+const AT = {
+  createdAt: new Date("2026-12-05T10:00:00.000Z"),
+  updatedAt: new Date("2026-12-06T09:30:00.000Z"),
+};
+const AT_JSON = { createdAt: AT.createdAt.toISOString(), updatedAt: AT.updatedAt.toISOString() };
+
 const setup = () => {
   const { fake, prisma } = createPrismaFake();
   return { fake, service: new StockService(prisma) };
@@ -11,11 +17,12 @@ describe("StockService.receive", () => {
   it("increments in the database and records a RECEIVE movement with the new balance", async () => {
     const { fake, service } = setup();
     fake.product.findFirst.mockResolvedValue({ id: 7 });
-    fake.product.update.mockResolvedValue({ id: 7, sku: "A-100", name: "Mug", qty: 9 });
+    fake.product.update.mockResolvedValue({ id: 7, sku: "A-100", name: "Mug", qty: 9, ...AT });
     await expect(service.receive("a-100", { qty: 4, reason: "delivery" })).resolves.toEqual({
       sku: "A-100",
       name: "Mug",
       qty: 9,
+      ...AT_JSON,
     });
     expect(fake.product.findFirst.mock.calls[0][0].where).toEqual({
       sku: { equals: "a-100", mode: "insensitive" },
@@ -23,7 +30,7 @@ describe("StockService.receive", () => {
     expect(fake.product.update).toHaveBeenCalledWith({
       where: { id: 7 },
       data: { qty: { increment: 4 } },
-      select: { id: true, sku: true, name: true, qty: true },
+      select: { id: true, sku: true, name: true, qty: true, createdAt: true, updatedAt: true },
     });
     expect(fake.stockMovement.create).toHaveBeenCalledWith({
       data: { productId: 7, type: "RECEIVE", qty: 4, balanceAfter: 9, reason: "delivery" },
@@ -33,7 +40,7 @@ describe("StockService.receive", () => {
   it("stores a missing reason as null", async () => {
     const { fake, service } = setup();
     fake.product.findFirst.mockResolvedValue({ id: 7 });
-    fake.product.update.mockResolvedValue({ id: 7, sku: "A-100", name: "Mug", qty: 1 });
+    fake.product.update.mockResolvedValue({ id: 7, sku: "A-100", name: "Mug", qty: 1, ...AT });
     await service.receive("A-100", { qty: 1 });
     expect(fake.stockMovement.create.mock.calls[0][0].data.reason).toBeNull();
   });
@@ -70,11 +77,12 @@ describe("StockService.ship", () => {
   it("is one conditional update (qty >= n), then records a SHIP movement", async () => {
     const { fake, service } = setup();
     fake.product.updateMany.mockResolvedValue({ count: 1 });
-    fake.product.findFirst.mockResolvedValue({ id: 7, sku: "A-100", name: "Mug", qty: 3 });
+    fake.product.findFirst.mockResolvedValue({ id: 7, sku: "A-100", name: "Mug", qty: 3, ...AT });
     await expect(service.ship("A-100", { qty: 2, reason: "damaged" })).resolves.toEqual({
       sku: "A-100",
       name: "Mug",
       qty: 3,
+      ...AT_JSON,
     });
     expect(fake.product.updateMany).toHaveBeenCalledWith({
       where: { sku: { equals: "A-100", mode: "insensitive" }, qty: { gte: 2 } },
@@ -89,7 +97,7 @@ describe("StockService.ship", () => {
   it("allows writing off the whole balance", async () => {
     const { fake, service } = setup();
     fake.product.updateMany.mockResolvedValue({ count: 1 });
-    fake.product.findFirst.mockResolvedValue({ id: 7, sku: "A-100", name: "Mug", qty: 0 });
+    fake.product.findFirst.mockResolvedValue({ id: 7, sku: "A-100", name: "Mug", qty: 0, ...AT });
     await expect(service.ship("A-100", { qty: 5 })).resolves.toMatchObject({ qty: 0 });
     expect(fake.stockMovement.create.mock.calls[0][0].data.balanceAfter).toBe(0);
   });
@@ -97,7 +105,7 @@ describe("StockService.ship", () => {
   it("returns 409 with the available quantity when stock is too low, recording nothing", async () => {
     const { fake, service } = setup();
     fake.product.updateMany.mockResolvedValue({ count: 0 });
-    fake.product.findFirst.mockResolvedValue({ id: 7, sku: "A-100", name: "Mug", qty: 2 });
+    fake.product.findFirst.mockResolvedValue({ id: 7, sku: "A-100", name: "Mug", qty: 2, ...AT });
     await expect(service.ship("A-100", { qty: 5 })).rejects.toThrow(
       new ConflictException("Not enough stock: 2 available, 5 requested"),
     );

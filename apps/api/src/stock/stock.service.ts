@@ -2,10 +2,9 @@ import { ConflictException, Injectable, NotFoundException } from "@nestjs/common
 import { MovementType } from "../generated/prisma/client";
 import type { Prisma } from "../generated/prisma/client";
 import type { ProductDto, StockOperationDto } from "../products/dto";
+import { PRODUCT_SELECT, toProductDto } from "../products/product-row";
 import { bySku, isValueOutOfRange } from "../products/sku";
 import { PrismaService } from "../prisma/prisma.service";
-
-const PRODUCT_SELECT = { id: true, sku: true, name: true, qty: true } as const;
 
 type Tx = Prisma.TransactionClient;
 
@@ -26,7 +25,7 @@ export class StockService {
             select: PRODUCT_SELECT,
           });
           await recordMovement(tx, product.id, MovementType.RECEIVE, dto, product.qty);
-          return toProduct(product);
+          return toProductDto(product);
         });
       } catch (error) {
         if (isValueOutOfRange(error)) {
@@ -58,7 +57,7 @@ export class StockService {
           );
         }
         await recordMovement(tx, product.id, MovementType.SHIP, dto, product.qty);
-        return toProduct(product);
+        return toProductDto(product);
       }),
     );
   }
@@ -75,9 +74,3 @@ async function recordMovement(
     data: { productId, type, qty: dto.qty, balanceAfter, reason: dto.reason ?? null },
   });
 }
-
-const toProduct = (row: { sku: string; name: string; qty: number }): ProductDto => ({
-  sku: row.sku,
-  name: row.name,
-  qty: row.qty,
-});

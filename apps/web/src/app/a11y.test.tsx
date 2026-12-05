@@ -42,8 +42,20 @@ beforeEach(() => {
         ? jsonResponse({ items: movements, total: 2 })
         : jsonResponse({
             items: [
-              { sku: "A-100", name: "Кружка белая", qty: 12 },
-              { sku: "A-101", name: "Ручка гелевая синяя", qty: 0 },
+              {
+                sku: "A-100",
+                name: "Кружка белая",
+                qty: 12,
+                createdAt: "2026-12-05T10:00:00.000Z",
+                updatedAt: "2026-12-06T09:30:00.000Z",
+              },
+              {
+                sku: "A-101",
+                name: "Ручка гелевая синяя",
+                qty: 0,
+                createdAt: "2026-12-05T10:00:00.000Z",
+                updatedAt: "2026-12-06T09:30:00.000Z",
+              },
             ],
             total: 2,
           }),

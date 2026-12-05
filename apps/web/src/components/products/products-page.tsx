@@ -2,6 +2,8 @@
 
 import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { PlusIcon } from "@/components/ui/icons";
 import { TopBar } from "@/components/layout/top-bar";
 import { Banner } from "@/components/ui/banner";
 import { errorMessage, isServerDown, SERVER_DOWN_MESSAGE } from "@/lib/api/errors";
@@ -172,7 +174,7 @@ export function ProductsPage() {
 
   return (
     <div className="min-h-screen bg-surface">
-      <TopBar onAddProduct={() => setAddOpen(true)} />
+      <TopBar />
       <AddProductDialog open={addOpen} onOpenChange={setAddOpen} />
       {stockTarget && (
         <StockDialog
@@ -193,18 +195,25 @@ export function ProductsPage() {
           fallbackFocusRef={mainRef}
         />
       )}
-      {showSearch && (
-        <div className="sticky top-(--size-topbar) z-10 bg-bg md:static md:bg-transparent">
-          <div className="mx-auto w-full max-w-[1100px] px-4 py-3 md:pt-8 md:pb-0">
+      <div className="sticky top-(--size-topbar) z-10 bg-bg md:static md:bg-transparent">
+        <div className="mx-auto flex w-full max-w-[1100px] items-center gap-3 px-4 py-3 md:pt-8 md:pb-0">
+          {showSearch && (
             <SearchBar
               value={input}
               onChange={setInput}
               loading={stale}
               className="md:w-(--size-search-width)"
             />
-          </div>
+          )}
+          <Button
+            leadingIcon={<PlusIcon />}
+            onClick={() => setAddOpen(true)}
+            className="ml-auto max-md:px-0"
+          >
+            <span className="max-md:sr-only">Add product</span>
+          </Button>
         </div>
-      )}
+      </div>
       {/* Always in the page, so a change in its text is announced. */}
       <p role="status" aria-label="Search results" className="sr-only">
         {resultsAnnouncement}

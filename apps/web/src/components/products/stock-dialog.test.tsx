@@ -15,7 +15,13 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(window.location.search),
 }));
 
-type Catalog = Array<{ sku: string; name: string; qty: number }>;
+type Catalog = Array<{
+  sku: string;
+  name: string;
+  qty: number;
+  createdAt: string;
+  updatedAt: string;
+}>;
 type StockHandler = (
   sku: string,
   action: string,
@@ -52,8 +58,20 @@ const firstPost = (mock: ReturnType<typeof stubApi>) => {
 const lists = (mock: ReturnType<typeof stubApi>) =>
   mock.mock.calls.filter(([, init]) => init?.method !== "POST");
 
-const MUG = { sku: "A-100", name: "Кружка белая", qty: 12 };
-const PEN = { sku: "A-102", name: "Ручка гелевая синяя", qty: 0 };
+const MUG = {
+  sku: "A-100",
+  name: "Кружка белая",
+  qty: 12,
+  createdAt: "2026-12-05T10:00:00.000Z",
+  updatedAt: "2026-12-06T09:30:00.000Z",
+};
+const PEN = {
+  sku: "A-102",
+  name: "Ручка гелевая синяя",
+  qty: 0,
+  createdAt: "2026-12-05T10:00:00.000Z",
+  updatedAt: "2026-12-06T09:30:00.000Z",
+};
 
 function renderPage() {
   return render(
@@ -116,7 +134,7 @@ describe.each([
     await user.type(within(dialog).getByLabelText("Quantity"), "5");
 
     await waitFor(() => expect(submit(dialog)).toBeEnabled());
-    expect(submit(dialog)).toHaveTextContent("Receive 5");
+    expect(submit(dialog)).toHaveTextContent(/^Receive$/);
   });
 
   it.each([

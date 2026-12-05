@@ -1,11 +1,24 @@
 import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { formatDate } from "@/lib/format-date";
 import { pickRowAction } from "@/test-utils";
 import { ProductList } from "./product-list";
 
-const mug = { sku: "A-100", name: "Кружка белая", qty: 24 };
-const pen = { sku: "A-102", name: "Ручка гелевая синяя", qty: 0 };
+const mug = {
+  sku: "A-100",
+  name: "Кружка белая",
+  qty: 24,
+  createdAt: "2026-12-05T10:00:00.000Z",
+  updatedAt: "2026-12-06T09:30:00.000Z",
+};
+const pen = {
+  sku: "A-102",
+  name: "Ручка гелевая синяя",
+  qty: 0,
+  createdAt: "2026-12-05T10:00:00.000Z",
+  updatedAt: "2026-12-06T09:30:00.000Z",
+};
 const items = [mug, pen];
 
 describe.each(["table", "cards"] as const)("ProductList as %s", (layout) => {
@@ -30,6 +43,8 @@ it("labels the table columns", () => {
   expect(screen.getAllByRole("columnheader").map((cell) => cell.textContent)).toEqual([
     "SKU",
     "Name",
+    "Created at",
+    "Updated at",
     "In stock",
   ]);
 });
@@ -70,6 +85,13 @@ describe.each(["table", "cards"] as const)("ProductList actions as %s", (layout)
   });
 });
 
+it("shows when each product was created and last updated", () => {
+  render(<ProductList items={[mug]} layout="table" />);
+  const row = screen.getByText("Кружка белая").closest("tr") as HTMLElement;
+  expect(within(row).getByText(formatDate(mug.createdAt))).toBeInTheDocument();
+  expect(within(row).getByText(formatDate(mug.updatedAt))).toBeInTheDocument();
+});
+
 describe("ProductList height", () => {
   it("pads a short table page to seven rows", () => {
     const { container } = render(<ProductList items={items} layout="table" onAction={vi.fn()} />);
@@ -86,6 +108,8 @@ describe("ProductList height", () => {
       sku: `S-${index}`,
       name: `P${index}`,
       qty: 1,
+      createdAt: "2026-12-05T10:00:00.000Z",
+      updatedAt: "2026-12-06T09:30:00.000Z",
     }));
     const { container } = render(<ProductList items={full} layout="table" onAction={vi.fn()} />);
     expect(container.querySelector("tr[aria-hidden=true]")).toBeNull();
@@ -97,6 +121,8 @@ it("adds an Actions column when there are actions", () => {
   expect(screen.getAllByRole("columnheader").map((cell) => cell.textContent)).toEqual([
     "SKU",
     "Name",
+    "Created at",
+    "Updated at",
     "In stock",
     "Actions",
   ]);

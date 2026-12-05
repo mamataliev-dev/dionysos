@@ -12,7 +12,13 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(window.location.search),
 }));
 
-const product = (n: number) => ({ sku: `A-${100 + n}`, name: `Product ${n}`, qty: n });
+const product = (n: number) => ({
+  sku: `A-${100 + n}`,
+  name: `Product ${n}`,
+  qty: n,
+  createdAt: "2026-12-05T10:00:00.000Z",
+  updatedAt: "2026-12-06T09:30:00.000Z",
+});
 const products = (from: number, count: number) =>
   Array.from({ length: count }, (_, i) => product(from + i));
 
@@ -49,7 +55,9 @@ afterEach(() => {
 });
 
 /** A catalog that filters by `search` on SKU or name, ignoring case, like the API. */
-function stubSearchApi(catalog: Array<{ sku: string; name: string; qty: number }>) {
+function stubSearchApi(
+  catalog: Array<{ sku: string; name: string; qty: number; createdAt: string; updatedAt: string }>,
+) {
   const fetchMock = vi.fn(async (url: string) => {
     const params = new URL(url, "http://x").searchParams;
     const term = (params.get("search") ?? "").toLowerCase();
@@ -146,9 +154,27 @@ describe("ProductsPage", () => {
 
   describe("search", () => {
     const catalog = [
-      { sku: "A-100", name: "Кружка белая", qty: 24 },
-      { sku: "A-101", name: "Чайник", qty: 0 },
-      { sku: "B-200", name: "White mug", qty: 5 },
+      {
+        sku: "A-100",
+        name: "Кружка белая",
+        qty: 24,
+        createdAt: "2026-12-05T10:00:00.000Z",
+        updatedAt: "2026-12-06T09:30:00.000Z",
+      },
+      {
+        sku: "A-101",
+        name: "Чайник",
+        qty: 0,
+        createdAt: "2026-12-05T10:00:00.000Z",
+        updatedAt: "2026-12-06T09:30:00.000Z",
+      },
+      {
+        sku: "B-200",
+        name: "White mug",
+        qty: 5,
+        createdAt: "2026-12-05T10:00:00.000Z",
+        updatedAt: "2026-12-06T09:30:00.000Z",
+      },
     ];
 
     it("sends the trimmed term once, after the pause", async () => {
@@ -301,6 +327,8 @@ describe("ProductsPage", () => {
       expect(screen.getAllByRole("columnheader").map((cell) => cell.textContent)).toEqual([
         "SKU",
         "Name",
+        "Created at",
+        "Updated at",
         "In stock",
       ]);
     });
