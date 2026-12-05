@@ -89,6 +89,17 @@ describeDb("products (real database)", () => {
     expect((await search("shirt")).total).toBe(2);
   });
 
+  it("searches Cyrillic names ignoring case, so a partial or capitalised term still matches", async () => {
+    await create("A-100", "Кружка белая").expect(201);
+    await create("A-101", "Чайник").expect(201);
+    const search = async (term: string) =>
+      (await http().get("/api/products").query({ search: term }).expect(200)).body;
+    expect(skus(await search("круж"))).toEqual(["A-100"]);
+    expect(skus(await search("КРУЖ"))).toEqual(["A-100"]);
+    expect(skus(await search("чайн"))).toEqual(["A-101"]);
+    expect((await search("xyz")).total).toBe(0);
+  });
+
   it("paginates search results and counts only the matches", async () => {
     for (const sku of ["A-1", "A-2", "A-3", "B-1"]) await create(sku, "Bolt").expect(201);
     const res = await http()

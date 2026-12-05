@@ -1,4 +1,5 @@
 import type { Product } from "@dionysos/shared";
+import type { ReactNode } from "react";
 import { Badge } from "@/components/ui/badge";
 import { AlertIcon } from "@/components/ui/icons";
 import { cn } from "@/lib/cn";
@@ -15,7 +16,7 @@ function Balance({ qty }: { qty: number }) {
   );
 }
 
-function Table({ items }: { items: Product[] }) {
+function Table({ items, empty }: { items: Product[]; empty?: ReactNode }) {
   return (
     <div className="overflow-hidden rounded-container border border-border bg-bg">
       <table className="w-full table-fixed border-collapse">
@@ -33,6 +34,13 @@ function Table({ items }: { items: Product[] }) {
           </tr>
         </thead>
         <tbody>
+          {items.length === 0 && (
+            <tr>
+              <td colSpan={3} className="h-(--size-empty-min) p-0 align-middle">
+                {empty}
+              </td>
+            </tr>
+          )}
           {items.map((product) => {
             const out = product.qty === 0;
             return (
@@ -96,6 +104,14 @@ function Cards({ items }: { items: Product[] }) {
   );
 }
 
-export function ProductList({ items, layout }: { items: Product[]; layout: ListLayout }) {
-  return layout === "table" ? <Table items={items} /> : <Cards items={items} />;
+export function ProductList({
+  items,
+  layout,
+  empty,
+}: {
+  items: Product[];
+  layout: ListLayout;
+  empty?: ReactNode;
+}) {
+  return layout === "table" ? <Table items={items} empty={empty} /> : <Cards items={items} />;
 }
