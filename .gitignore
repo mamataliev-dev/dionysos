@@ -72,3 +72,5 @@ Desktop.ini
 
 backups/
 .pnpm-store/
+
+apps/api/src/generated/

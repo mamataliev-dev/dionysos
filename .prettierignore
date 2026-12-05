@@ -8,7 +8,6 @@ coverage
 /src
 /test
 specs
-deisgn.md
 *.pdf
 .claude
 .github
