@@ -7,9 +7,11 @@ afterEach(() => vi.unstubAllGlobals());
 
 describe("listProducts", () => {
   it("asks for the page and size and returns the parsed page", async () => {
-    const fetchMock = vi.fn().mockResolvedValue(
-      jsonResponse({ items: [{ sku: "A-100", name: "Кружка белая", qty: 24 }], total: 31 }),
-    );
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(
+        jsonResponse({ items: [{ sku: "A-100", name: "Кружка белая", qty: 24 }], total: 31 }),
+      );
     vi.stubGlobal("fetch", fetchMock);
 
     const page = await listProducts({ page: 2, pageSize: 10 });
@@ -21,7 +23,9 @@ describe("listProducts", () => {
   it("maps a 503 to the server-down error", async () => {
     vi.stubGlobal(
       "fetch",
-      vi.fn().mockResolvedValue(jsonResponse({ statusCode: 503, message: "database unavailable" }, 503)),
+      vi
+        .fn()
+        .mockResolvedValue(jsonResponse({ statusCode: 503, message: "database unavailable" }, 503)),
     );
     await expect(listProducts({ page: 1, pageSize: 10 })).rejects.toMatchObject({
       constructor: ApiError,

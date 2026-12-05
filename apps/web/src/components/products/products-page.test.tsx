@@ -88,7 +88,9 @@ describe("ProductsPage", () => {
     mockViewport(false);
     const fetchMock = vi
       .fn()
-      .mockResolvedValueOnce(jsonResponse({ statusCode: 503, message: "database unavailable" }, 503))
+      .mockResolvedValueOnce(
+        jsonResponse({ statusCode: 503, message: "database unavailable" }, 503),
+      )
       .mockResolvedValue(jsonResponse({ items: products(1, 3), total: 3 }));
     vi.stubGlobal("fetch", fetchMock);
     renderPage();
