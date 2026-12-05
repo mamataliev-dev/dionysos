@@ -64,6 +64,24 @@ describe("createProductSchema", () => {
     expect(createProductSchema.safeParse({ sku: "A-100", name: "Widget" }).success).toBe(true);
   });
 
+  it("accepts an opening quantity of 0 or more, or none", () => {
+    for (const qty of [undefined, 0, 1, 2147483647]) {
+      expect(createProductSchema.safeParse({ sku: "A-100", name: "W", qty }).success).toBe(true);
+    }
+  });
+
+  it("rejects an opening quantity above the 32-bit limit", () => {
+    expect(
+      createProductSchema.safeParse({ sku: "A-100", name: "W", qty: 2147483648 }).success,
+    ).toBe(false);
+  });
+
+  it("rejects a negative or fractional opening quantity", () => {
+    for (const qty of [-1, 2.5, "5"]) {
+      expect(createProductSchema.safeParse({ sku: "A-100", name: "W", qty }).success).toBe(false);
+    }
+  });
+
   it("rejects an empty name and a missing sku", () => {
     expect(createProductSchema.safeParse({ sku: "A-100", name: "" }).success).toBe(false);
     expect(createProductSchema.safeParse({ name: "Widget" }).success).toBe(false);

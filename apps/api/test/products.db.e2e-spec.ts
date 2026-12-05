@@ -19,6 +19,30 @@ describeDb("products (real database)", () => {
     });
   });
 
+  it("creates a product with opening stock and one RECEIVE movement", async () => {
+    const res = await create("A-100", "White mug", 7).expect(201);
+    expect(res.body.qty).toBe(7);
+    const history = await http().get("/api/products/A-100/history").expect(200);
+    expect(history.body.items).toEqual([
+      expect.objectContaining({
+        type: "RECEIVE",
+        qty: 7,
+        balanceAfter: 7,
+        reason: "Initial stock",
+      }),
+    ]);
+  });
+
+  it("writes no movement for an opening quantity of 0", async () => {
+    await create("A-100", "White mug", 0).expect(201);
+    expect(await count("stock_movements")).toBe(0);
+  });
+
+  it.each([-1, 2.5, 2147483648])("rejects an opening quantity of %s with 400", async (qty) => {
+    await create("A-100", "x", qty).expect(400);
+    expect(await count("products")).toBe(0);
+  });
+
   it("rejects a duplicate SKU in any letter case with 409", async () => {
     await create("A-100").expect(201);
     const res = await create("a-100").expect(409);

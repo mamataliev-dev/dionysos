@@ -36,6 +36,18 @@ export class CreateProductDto {
   @IsString()
   @IsNotEmpty({ message: "name should not be empty" })
   name!: string;
+
+  @ApiPropertyOptional({
+    minimum: 0,
+    default: 0,
+    example: 5,
+    description: "Opening stock. Above 0 it is recorded as a RECEIVE movement",
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(INT_MAX)
+  qty?: number;
 }
 
 export class ListProductsQueryDto extends PageQueryDto {
