@@ -8,7 +8,20 @@ describe("loadConfig", () => {
       databaseUrl: URL_OK,
       port: 3000,
       nodeEnv: "production",
+      docsEnabled: false,
     });
+  });
+
+  it("enables docs outside production, and ENABLE_DOCS overrides the default", () => {
+    expect(loadConfig({ DATABASE_URL: URL_OK, NODE_ENV: "development" }).docsEnabled).toBe(true);
+    expect(loadConfig({ DATABASE_URL: URL_OK, ENABLE_DOCS: "true" }).docsEnabled).toBe(true);
+    expect(
+      loadConfig({ DATABASE_URL: URL_OK, NODE_ENV: "development", ENABLE_DOCS: "false" })
+        .docsEnabled,
+    ).toBe(false);
+    expect(() => loadConfig({ DATABASE_URL: URL_OK, ENABLE_DOCS: "yes" })).toThrow(
+      "ENABLE_DOCS must be true or false",
+    );
   });
 
   it("reads PORT", () => {

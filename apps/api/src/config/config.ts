@@ -2,6 +2,7 @@ export interface AppConfig {
   databaseUrl: string;
   port: number;
   nodeEnv: string;
+  docsEnabled: boolean;
 }
 
 export const APP_CONFIG = Symbol("APP_CONFIG");
@@ -31,10 +32,22 @@ function loadPort(env: NodeJS.ProcessEnv): number {
   return port;
 }
 
+// ENABLE_DOCS=true|false turns Swagger UI and the OpenAPI document on or off.
+// Default: on outside production.
+function loadDocsEnabled(env: NodeJS.ProcessEnv, nodeEnv: string): boolean {
+  if (env.ENABLE_DOCS === undefined || env.ENABLE_DOCS === "") return nodeEnv !== "production";
+  if (env.ENABLE_DOCS !== "true" && env.ENABLE_DOCS !== "false") {
+    throw new Error("ENABLE_DOCS must be true or false");
+  }
+  return env.ENABLE_DOCS === "true";
+}
+
 export function loadConfig(env: NodeJS.ProcessEnv): AppConfig {
+  const nodeEnv = env.NODE_ENV || "production";
   return {
     databaseUrl: loadDatabaseUrl(env),
     port: loadPort(env),
-    nodeEnv: env.NODE_ENV || "production",
+    nodeEnv,
+    docsEnabled: loadDocsEnabled(env, nodeEnv),
   };
 }
