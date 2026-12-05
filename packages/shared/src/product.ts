@@ -20,3 +20,15 @@ export const productSchema = z.object({
   updatedAt: z.iso.datetime(),
 });
 export type Product = z.infer<typeof productSchema>;
+
+/** The columns the product list can be sorted by. */
+export const PRODUCT_SORT_FIELDS = ["sku", "name", "createdAt", "updatedAt", "qty"] as const;
+export type ProductSortField = (typeof PRODUCT_SORT_FIELDS)[number];
+
+export const SORT_DIRECTIONS = ["asc", "desc"] as const;
+export type SortDirection = (typeof SORT_DIRECTIONS)[number];
+
+export const DEFAULT_PRODUCT_SORT: { sort: ProductSortField; dir: SortDirection } = {
+  sort: "sku",
+  dir: "asc",
+};

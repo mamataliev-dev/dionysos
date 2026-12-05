@@ -1,11 +1,20 @@
-import type { Product } from "@dionysos/shared";
+import type { Product, ProductSortField } from "@dionysos/shared";
 import { useEffect, useState, type ReactNode } from "react";
 import { Badge } from "@/components/ui/badge";
 import { ActionMenu } from "@/components/ui/action-menu";
-import { AlertIcon, HistoryIcon, MinusIcon, PlusIcon } from "@/components/ui/icons";
+import {
+  AlertIcon,
+  HistoryIcon,
+  MinusIcon,
+  PlusIcon,
+  SortAscIcon,
+  SortDescIcon,
+  SortNoneIcon,
+} from "@/components/ui/icons";
 import { PAGE_SIZE } from "@/lib/use-page-size";
 import { cn } from "@/lib/cn";
 import { formatDate } from "@/lib/format-date";
+import { SORT_LABELS, type ProductSort } from "./product-sort";
 import type { StockKind } from "./stock-form-schema";
 
 export type ListLayout = "table" | "cards";
@@ -104,17 +113,71 @@ function RowActions({
 }
 
 // The date columns need room, so they show from lg (1024 px) up.
-const dateHead = "hidden w-[130px] px-4 py-3 font-normal lg:table-cell";
+const dateHead = "hidden w-[130px] px-4 font-normal lg:table-cell";
 const dateCell = "hidden px-4 py-3 align-middle text-body text-text lg:table-cell";
+
+/**
+ * A column title. With `onSort` it is a button with an arrow: both arrows when the column is not
+ * the sorted one, one arrow for the direction when it is. `aria-sort` tells screen readers which
+ * column is sorted.
+ */
+function SortHeader({
+  field,
+  sort,
+  onSort,
+  className,
+  alignEnd = false,
+}: {
+  field: ProductSortField;
+  sort?: ProductSort;
+  onSort?: (field: ProductSortField) => void;
+  className: string;
+  alignEnd?: boolean;
+}) {
+  const label = SORT_LABELS[field];
+  const dir = sort?.sort === field ? sort.dir : null;
+  const active = dir !== null;
+  const Icon = dir === null ? SortNoneIcon : dir === "asc" ? SortAscIcon : SortDescIcon;
+  return (
+    <th
+      scope="col"
+      className={cn(className, onSort ? "py-0" : "py-3")}
+      aria-sort={
+        !onSort ? undefined : dir === null ? "none" : dir === "asc" ? "ascending" : "descending"
+      }
+    >
+      {onSort ? (
+        <button
+          type="button"
+          onClick={() => onSort(field)}
+          className={cn(
+            "inline-flex min-h-tap items-center gap-1 rounded-control hover:text-text",
+            alignEnd && "flex-row-reverse",
+            active && "text-text",
+          )}
+        >
+          {label}
+          <Icon size={16} aria-hidden="true" className={cn(!active && "opacity-60")} />
+        </button>
+      ) : (
+        label
+      )}
+    </th>
+  );
+}
 
 function Table({
   items,
   empty,
+  sort,
+  onSort,
   onAction,
   onHistory,
 }: {
   items: Product[];
   empty?: ReactNode;
+  sort?: ProductSort;
+  onSort?: (field: ProductSortField) => void;
   onAction?: StockActionHandler;
   onHistory?: HistoryHandler;
 }) {
@@ -126,27 +189,22 @@ function Table({
       <table aria-label="Products" className="w-full table-fixed border-collapse">
         <thead>
           <tr className="border-b border-border bg-surface text-left text-small text-text-muted">
-            <th scope="col" className="w-[140px] px-4 py-3 font-normal">
-              SKU
-            </th>
-            <th scope="col" className="px-4 py-3 font-normal">
-              Name
-            </th>
-            <th scope="col" className={dateHead}>
-              Created at
-            </th>
-            <th scope="col" className={dateHead}>
-              Updated at
-            </th>
-            <th
-              scope="col"
-              className={cn(
-                "px-4 py-3 text-right font-normal",
-                onAction ? "w-[160px]" : "w-[240px]",
-              )}
-            >
-              In stock
-            </th>
+            <SortHeader
+              field="sku"
+              sort={sort}
+              onSort={onSort}
+              className="w-[140px] px-4 font-normal"
+            />
+            <SortHeader field="name" sort={sort} onSort={onSort} className="px-4 font-normal" />
+            <SortHeader field="createdAt" sort={sort} onSort={onSort} className={dateHead} />
+            <SortHeader field="updatedAt" sort={sort} onSort={onSort} className={dateHead} />
+            <SortHeader
+              field="qty"
+              sort={sort}
+              onSort={onSort}
+              alignEnd
+              className={cn("px-4 text-right font-normal", onAction ? "w-[160px]" : "w-[240px]")}
+            />
             {onAction && (
               <th scope="col" className="w-24 px-4 py-3 text-right font-normal">
                 <span className="sr-only">Actions</span>
@@ -268,17 +326,29 @@ export function ProductList({
   items,
   layout,
   empty,
+  sort,
+  onSort,
   onAction,
   onHistory,
 }: {
   items: Product[];
   layout: ListLayout;
   empty?: ReactNode;
+  /** The sorted column, and what a click on a column title does. Without `onSort` titles are plain text. The cards have no titles; the page sorts them with `SortControl`. */
+  sort?: ProductSort;
+  onSort?: (field: ProductSortField) => void;
   onAction?: StockActionHandler;
   onHistory?: HistoryHandler;
 }) {
   return layout === "table" ? (
-    <Table items={items} empty={empty} onAction={onAction} onHistory={onHistory} />
+    <Table
+      items={items}
+      empty={empty}
+      sort={sort}
+      onSort={onSort}
+      onAction={onAction}
+      onHistory={onHistory}
+    />
   ) : (
     <Cards items={items} onAction={onAction} onHistory={onHistory} />
   );

@@ -97,6 +97,17 @@ describe("ProductsService", () => {
       expect(fake.product.count).toHaveBeenCalledWith({ where: {} });
     });
 
+    it("sorts by the requested field and direction", async () => {
+      const { fake, service } = setup();
+      fake.product.findMany.mockResolvedValue([]);
+      fake.product.count.mockResolvedValue(0);
+      await service.list(query({ sort: "qty", dir: "desc" }));
+      expect(fake.product.findMany.mock.calls[0][0].orderBy).toEqual([
+        { qty: "desc" },
+        { id: "asc" },
+      ]);
+    });
+
     it("searches SKU or name case-insensitively and escapes LIKE wildcards", async () => {
       const { fake, service } = setup();
       fake.product.findMany.mockResolvedValue([]);

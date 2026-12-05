@@ -1,6 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
 import { Transform } from "class-transformer";
 import {
+  IsIn,
   IsInt,
   IsNotEmpty,
   IsOptional,
@@ -13,12 +14,16 @@ import {
 } from "class-validator";
 import { PageQueryDto } from "../common/pagination";
 
-// Same rules as packages/shared (sku.ts, qty.ts); the API enforces them again.
+// Same rules as packages/shared (sku.ts, qty.ts, product.ts sort fields); the API enforces them again.
 export const SKU_PATTERN = /^[A-Za-z]+-\d+$/;
 export const SKU_MIN_LENGTH = 3;
 export const SKU_MAX_LENGTH = 20;
 export const SEARCH_MAX_LENGTH = 100;
 export const REASON_MAX_LENGTH = 255;
+export const SORT_FIELDS = ["sku", "name", "createdAt", "updatedAt", "qty"] as const;
+export const SORT_DIRECTIONS = ["asc", "desc"] as const;
+export type SortField = (typeof SORT_FIELDS)[number];
+export type SortDirection = (typeof SORT_DIRECTIONS)[number];
 export const INT_MAX = 2147483647; // the qty columns are 32-bit integers
 
 const trim = ({ value }: { value: unknown }) => (typeof value === "string" ? value.trim() : value);
@@ -57,6 +62,16 @@ export class ListProductsQueryDto extends PageQueryDto {
   @IsString()
   @MaxLength(SEARCH_MAX_LENGTH)
   search?: string;
+
+  @ApiPropertyOptional({ enum: SORT_FIELDS, default: "sku" })
+  @IsOptional()
+  @IsIn(SORT_FIELDS)
+  sort?: SortField;
+
+  @ApiPropertyOptional({ enum: SORT_DIRECTIONS, default: "asc" })
+  @IsOptional()
+  @IsIn(SORT_DIRECTIONS)
+  dir?: SortDirection;
 }
 
 export class StockOperationDto {

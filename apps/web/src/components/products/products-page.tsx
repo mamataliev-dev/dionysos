@@ -17,7 +17,9 @@ import { ListSkeleton } from "./list-skeleton";
 import { NoResults } from "./no-results";
 import { Pagination } from "./pagination";
 import { ProductList } from "./product-list";
+import { DEFAULT_SORT, nextSort, type ProductSort } from "./product-sort";
 import { SearchBar } from "./search-bar";
+import { SortControl } from "./sort-control";
 import { StockDialog, type StockTarget } from "./stock-dialog";
 
 const SKELETON_BEFORE_VIEWPORT = 4;
@@ -50,6 +52,13 @@ export function ProductsPage() {
     if (urlTerm !== term) setInput(urlTerm);
   }
 
+  // Kept here only, not in the URL. Changing it goes back to the first page.
+  const [sort, setSort] = useState<ProductSort>(DEFAULT_SORT);
+  const changeSort = (next: ProductSort) => {
+    setSort(next);
+    setView((current) => ({ ...current, page: 1 }));
+  };
+
   const [view, setView] = useState<{ page: number; size: number | null; term: string }>({
     page: 1,
     size: null,
@@ -69,7 +78,7 @@ export function ProductsPage() {
     if (url.href !== window.location.href) window.history.replaceState(null, "", url);
   }, [term]);
 
-  const query = useProducts(view.page, pageSize, term);
+  const query = useProducts(view.page, pageSize, term, sort.sort, sort.dir);
   const { data, error, isError, isFetching, refetch } = query;
 
   if (
@@ -87,6 +96,10 @@ export function ProductsPage() {
   // The page the rows on screen belong to: it lags behind `view.page` while the next page loads.
   const [shownPage, setShownPage] = useState(view.page);
   if (data && !query.isPlaceholderData && shownPage !== view.page) setShownPage(view.page);
+
+  // The sort the rows on screen are in: it lags behind `sort` while the new order loads.
+  const [shownSort, setShownSort] = useState(sort);
+  if (data && !query.isPlaceholderData && shownSort !== sort) setShownSort(sort);
 
   const pageCount = data && pageSize !== null ? Math.ceil(data.total / pageSize) : 0;
 
@@ -147,10 +160,14 @@ export function ProductsPage() {
     content = (
       <>
         {banner && <div className="mb-4">{banner}</div>}
+        {/* The date columns are hidden below lg, so the select takes over there. */}
+        <SortControl value={sort} onChange={changeSort} className="mb-3 lg:hidden" />
         <div aria-busy={stale}>
           <ProductList
             items={data.items}
             layout={layout}
+            sort={shownSort}
+            onSort={(field) => changeSort(nextSort(sort, field))}
             onAction={(product, kind) =>
               setStockTarget({ sku: product.sku, name: product.name, kind, qty: product.qty })
             }

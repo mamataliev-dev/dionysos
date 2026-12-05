@@ -67,9 +67,10 @@ export class ProductsService {
           this.prisma.product.findMany({
             where,
             select: PRODUCT_SELECT,
-            // Case-sensitive on purpose: Prisma cannot order by lower(sku). The order follows
-            // the database collation, so "b-1" and "A-2" may interleave differently.
-            orderBy: [{ sku: "asc" }, { id: "asc" }],
+            // Case-sensitive on purpose: Prisma cannot order by lower(sku) or lower(name). The
+            // order follows the database collation, so "b-1" and "A-2" may interleave
+            // differently. The id keeps pages stable when the sorted values tie.
+            orderBy: [{ [query.sort ?? "sku"]: query.dir ?? "asc" }, { id: "asc" }],
             skip: offsetOf(query),
             take: query.pageSize,
           }),

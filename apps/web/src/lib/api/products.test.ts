@@ -104,6 +104,19 @@ describe("listProducts", () => {
     expect(fetchMock.mock.calls[1]?.[0]).toBe("/api/products?page=1&pageSize=10");
   });
 
+  it("sends the sort, and leaves it out for the default order", async () => {
+    const fetchMock = vi.fn().mockImplementation(async () => jsonResponse({ items: [], total: 0 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await listProducts({ page: 1, pageSize: 7, sort: "name", dir: "asc" });
+    await listProducts({ page: 1, pageSize: 7, sort: "sku", dir: "desc" });
+    await listProducts({ page: 1, pageSize: 7, sort: "sku", dir: "asc" });
+
+    expect(fetchMock.mock.calls[0]?.[0]).toBe("/api/products?page=1&pageSize=7&sort=name&dir=asc");
+    expect(fetchMock.mock.calls[1]?.[0]).toBe("/api/products?page=1&pageSize=7&sort=sku&dir=desc");
+    expect(fetchMock.mock.calls[2]?.[0]).toBe("/api/products?page=1&pageSize=7");
+  });
+
   it("maps a 503 to the server-down error", async () => {
     vi.stubGlobal(
       "fetch",
