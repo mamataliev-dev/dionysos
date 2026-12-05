@@ -2,7 +2,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Providers } from "@/app/providers";
-import { jsonResponse, mockViewport } from "@/test-utils";
+import { findLiveMessage, jsonResponse, mockViewport } from "@/test-utils";
 import { ProductsPage } from "./products-page";
 
 vi.mock("next/navigation", () => ({
@@ -238,7 +238,7 @@ describe.each([
 
     await user.click(submit(dialog));
 
-    expect(await screen.findByRole("alert")).toHaveTextContent(message);
+    expect(await findLiveMessage("alert")).toHaveTextContent(message);
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(within(row()).getByText("12")).toBeInTheDocument();
     await waitFor(() => expect(lists(api).length).toBeGreaterThan(listCalls));
@@ -256,7 +256,7 @@ describe.each([
 
     await user.click(submit(dialog));
 
-    expect(await screen.findByRole("alert")).toHaveTextContent("Product A-100 not found");
+    expect(await findLiveMessage("alert")).toHaveTextContent("Product A-100 not found");
     expect(within(row()).getByText("12")).toBeInTheDocument();
   });
 
@@ -272,7 +272,7 @@ describe.each([
 
     await user.click(submit(dialog));
 
-    expect(await screen.findByRole("alert")).toHaveTextContent("Can't reach the server");
+    expect(await findLiveMessage("alert")).toHaveTextContent("Can't reach the server");
     expect(within(row()).getByText("12")).toBeInTheDocument();
   });
 

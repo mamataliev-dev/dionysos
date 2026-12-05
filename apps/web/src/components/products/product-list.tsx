@@ -48,6 +48,14 @@ function Balance({ qty }: { qty: number }) {
   );
 }
 
+// From md to lg the table has little room, so its action buttons show only their icon. The
+// accessible name is the aria-label, so nothing changes for assistive tech.
+const tableAction = "px-4 max-lg:px-0";
+
+function Label({ table, children }: { table: boolean; children: ReactNode }) {
+  return table ? <span className="max-lg:sr-only">{children}</span> : <>{children}</>;
+}
+
 /**
  * Receive and Write off for one product. The names include the product, because a page has many
  * of them. A write-off is off when there is nothing to write off.
@@ -72,30 +80,30 @@ function StockActions({
         variant={variant("receive")}
         leadingIcon={table ? <PlusIcon /> : undefined}
         aria-label={`Receive ${product.name}`}
-        className={table ? "px-4" : "flex-1"}
+        className={table ? tableAction : "flex-auto px-4"}
         onClick={() => onAction(product, "receive")}
       >
-        Receive
+        <Label table={table}>Receive</Label>
       </Button>
       <Button
         variant={variant("ship")}
         leadingIcon={table ? <MinusIcon /> : undefined}
         aria-label={`Write off ${product.name}`}
-        className={table ? "px-4" : "flex-1"}
+        className={table ? tableAction : "flex-auto px-4"}
         disabled={product.qty === 0}
         onClick={() => onAction(product, "ship")}
       >
-        Write off
+        <Label table={table}>Write off</Label>
       </Button>
       {onHistory && (
         <Button
           variant="link"
           leadingIcon={<HistoryIcon />}
           aria-label={`History of ${product.name}`}
-          className={table ? undefined : "px-3"}
+          className={table ? "max-lg:px-0" : "px-3"}
           onClick={() => onHistory(product)}
         >
-          History
+          <Label table={table}>History</Label>
         </Button>
       )}
     </>
@@ -116,7 +124,7 @@ function Table({
   const columns = onAction ? 4 : 3;
   return (
     <div className="overflow-hidden rounded-container border border-border bg-bg">
-      <table className="w-full table-fixed border-collapse">
+      <table aria-label="Products" className="w-full table-fixed border-collapse">
         <thead>
           <tr className="border-b border-border bg-surface text-left text-small text-text-muted">
             <th scope="col" className="w-[140px] px-4 py-3 font-normal">
@@ -135,7 +143,10 @@ function Table({
               In stock
             </th>
             {onAction && (
-              <th scope="col" className="w-[420px] px-4 py-3 text-right font-normal">
+              <th
+                scope="col"
+                className="w-(--size-actions-icons) px-4 py-3 text-right font-normal lg:w-[420px]"
+              >
                 Actions
               </th>
             )}
@@ -202,7 +213,7 @@ function Cards({
   onHistory?: HistoryHandler;
 }) {
   return (
-    <ul className="flex flex-col gap-3">
+    <ul aria-label="Products" className="flex flex-col gap-3">
       {items.map((product) => {
         const out = product.qty === 0;
         return (

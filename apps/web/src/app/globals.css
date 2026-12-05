@@ -46,6 +46,10 @@
   /* Header height including its bottom border; the sticky search bar sits right below it. */
   --size-topbar: 80px;
   --size-search-width: 480px;
+  /* The sticky search bar on a phone: the tap-sized field plus 12 px above and below. */
+  --size-searchbar: calc(var(--size-tap-min) + 24px);
+  /* Actions column from md to lg: three icon-only buttons, two 8 px gaps, 16 px cell padding each side. */
+  --size-actions-icons: calc(3 * var(--size-tap-min) + 16px + 32px);
   --size-empty-min: 480px;
 
   /* The sheet slides up on phones and the dialog fades in on desktop. */
@@ -126,6 +130,20 @@
     font-family: var(--font-sans);
     font-size: var(--text-body);
     line-height: var(--text-body--line-height);
+  }
+
+  /*
+   * The top bar is sticky, and on a phone so is the search bar. Without this, tabbing to a
+   * control near them scrolls it under the bars.
+   */
+  html {
+    scroll-padding-top: calc(var(--size-topbar) + 8px);
+  }
+
+  @media (width < 48rem) {
+    html {
+      scroll-padding-top: calc(var(--size-topbar) + var(--size-searchbar) + 8px);
+    }
   }
 
   :focus-visible {

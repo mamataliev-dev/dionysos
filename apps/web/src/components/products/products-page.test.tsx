@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Providers } from "@/app/providers";
-import { jsonResponse, mockViewport } from "@/test-utils";
+import { findLiveMessage, jsonResponse, mockViewport } from "@/test-utils";
 import { ProductsPage } from "./products-page";
 
 // There is no router in the tests. The search term is read from the real URL, which the
@@ -121,10 +121,10 @@ describe("ProductsPage", () => {
     vi.stubGlobal("fetch", fetchMock);
     renderPage();
 
-    expect(await screen.findByRole("alert")).toHaveTextContent("Can't reach the server");
+    expect(await findLiveMessage("alert")).toHaveTextContent("Can't reach the server");
     await userEvent.click(screen.getByRole("button", { name: "Retry" }));
     expect(await screen.findByText("Product 1")).toBeInTheDocument();
-    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.queryByText("Can't reach the server")).not.toBeInTheDocument();
   });
 
   it("keeps the first item on screen when the viewport crosses the breakpoint", async () => {
@@ -237,7 +237,9 @@ describe("ProductsPage", () => {
       await screen.findByText("Чайник");
 
       await userEvent.type(screen.getByRole("searchbox"), "zzz");
-      expect(await screen.findByText('No products match "zzz"')).toBeInTheDocument();
+      expect(
+        await screen.findByRole("heading", { name: 'No products match "zzz"' }),
+      ).toBeInTheDocument();
       expect(screen.queryByText("No products yet")).not.toBeInTheDocument();
 
       await userEvent.click(screen.getByRole("button", { name: "Clear" }));
@@ -248,13 +250,36 @@ describe("ProductsPage", () => {
       expect(window.location.search).toBe("");
     });
 
+    it("announces how many products a search found, and when it found none", async () => {
+      mockViewport(false);
+      stubSearchApi(catalog);
+      renderPage();
+      await screen.findByText("Чайник");
+      expect(screen.getByRole("status", { name: "Search results" })).toBeEmptyDOMElement();
+
+      await userEvent.type(screen.getByRole("searchbox"), "чай");
+      await waitFor(() =>
+        expect(screen.getByRole("status", { name: "Search results" })).toHaveTextContent(
+          /\d+ products? found for "чай"/,
+        ),
+      );
+
+      await userEvent.clear(screen.getByRole("searchbox"));
+      await userEvent.type(screen.getByRole("searchbox"), "zzz");
+      await waitFor(() =>
+        expect(screen.getByRole("status", { name: "Search results" })).toHaveTextContent(
+          'No products match "zzz"',
+        ),
+      );
+    });
+
     it("clears the search from the no-results message", async () => {
       mockViewport(false);
       stubSearchApi(catalog);
       renderPage();
       await screen.findByText("Чайник");
       await userEvent.type(screen.getByRole("searchbox"), "zzz");
-      await screen.findByText('No products match "zzz"');
+      await screen.findByRole("heading", { name: 'No products match "zzz"' });
 
       await userEvent.click(screen.getByRole("button", { name: "Clear search" }));
 
@@ -270,7 +295,9 @@ describe("ProductsPage", () => {
 
       await userEvent.type(screen.getByRole("searchbox"), "zzz");
 
-      expect(await screen.findByText('No products match "zzz"')).toBeInTheDocument();
+      expect(
+        await screen.findByRole("heading", { name: 'No products match "zzz"' }),
+      ).toBeInTheDocument();
       expect(screen.getAllByRole("columnheader").map((cell) => cell.textContent)).toEqual([
         "SKU",
         "Name",
@@ -326,7 +353,7 @@ describe("ProductsPage", () => {
 
       await userEvent.type(screen.getByRole("searchbox"), "q");
 
-      expect(await screen.findByRole("alert")).toHaveTextContent("Can't reach the server");
+      expect(await findLiveMessage("alert")).toHaveTextContent("Can't reach the server");
       expect(screen.getByRole("searchbox")).toHaveValue("q");
     });
   });

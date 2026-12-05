@@ -103,6 +103,38 @@ describe("ResponsiveDialog", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
 
+  it("puts focus on <main> when the opener turned disabled while the dialog was open", async () => {
+    // Write off is disabled once the stock is 0, and a disabled button cannot take focus.
+    function DisabledOpener() {
+      const [open, setOpen] = useState(false);
+      const [disabled, setDisabled] = useState(false);
+      const mainRef = useRef<HTMLElement>(null);
+      return (
+        <main ref={mainRef} tabIndex={-1}>
+          <button aria-disabled={disabled} onClick={() => setOpen(true)}>
+            Open
+          </button>
+          <ResponsiveDialog
+            open={open}
+            onOpenChange={setOpen}
+            title="Write off"
+            fallbackFocusRef={mainRef}
+          >
+            <Button onClick={() => setDisabled(true)}>Use it all</Button>
+          </ResponsiveDialog>
+        </main>
+      );
+    }
+    render(<DisabledOpener />);
+    const dialog = await openDialog();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Use it all" }));
+
+    await userEvent.keyboard("{Escape}");
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(screen.getByRole("main")).toHaveFocus();
+  });
+
   it("closes from the × button", async () => {
     render(<Harness />);
     const dialog = await openDialog();
