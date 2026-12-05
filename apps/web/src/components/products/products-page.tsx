@@ -162,8 +162,8 @@ export function ProductsPage() {
           pageCount={pageCount}
           alwaysVisible
           range={{
-            from: (view.page - 1) * (pageSize ?? 0) + 1,
-            to: (view.page - 1) * (pageSize ?? 0) + data.items.length,
+            from: (shownPage - 1) * (pageSize ?? 0) + 1,
+            to: (shownPage - 1) * (pageSize ?? 0) + data.items.length,
             total: data.total,
           }}
           onPageChange={(page) => setView((current) => ({ ...current, page }))}
