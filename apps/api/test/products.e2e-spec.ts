@@ -105,7 +105,9 @@ describe("products and stock routes (database faked)", () => {
     });
 
     it("returns 503 when the database is unavailable", async () => {
-      fake.product.create.mockRejectedValue(new ServiceUnavailableException("database unavailable"));
+      fake.product.create.mockRejectedValue(
+        new ServiceUnavailableException("database unavailable"),
+      );
       const res = await http()
         .post("/api/products")
         .send({ sku: "A-100", name: "Mug" })
@@ -132,7 +134,10 @@ describe("products and stock routes (database faked)", () => {
 
     it("passes search, page and pageSize on, escaping LIKE wildcards", async () => {
       list();
-      await http().get("/api/products").query({ search: "50%_x", page: 3, pageSize: 10 }).expect(200);
+      await http()
+        .get("/api/products")
+        .query({ search: "50%_x", page: 3, pageSize: 10 })
+        .expect(200);
       const args = fake.product.findMany.mock.calls[0][0];
       expect(args).toMatchObject({ skip: 20, take: 10 });
       expect(args.where).toEqual({
@@ -331,9 +336,12 @@ describe("products and stock routes (database faked)", () => {
 });
 
 describe("isUnavailable", () => {
-  it.each(["P1001", "P1002", "P1008", "P1017", "P2024"])("treats Prisma %s as an outage", (code) => {
-    expect(isUnavailable(prismaError(code))).toBe(true);
-  });
+  it.each(["P1001", "P1002", "P1008", "P1017", "P2024"])(
+    "treats Prisma %s as an outage",
+    (code) => {
+      expect(isUnavailable(prismaError(code))).toBe(true);
+    },
+  );
 
   it("does not treat constraint errors or the app's own errors as an outage", () => {
     expect(isUnavailable(prismaError("P2002"))).toBe(false);
