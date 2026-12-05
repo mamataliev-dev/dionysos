@@ -1,18 +1,34 @@
 {
-  "name": "visit-counter",
+  "name": "dionysos",
   "version": "1.0.0",
   "private": true,
-  "description": "Mock backend for DevOps practice: counts page visits in PostgreSQL",
-  "main": "src/server.js",
+  "description": "Stock balance app monorepo (the legacy visit counter stays at the root until it is removed)",
+  "packageManager": "pnpm@10.31.0",
   "engines": {
     "node": ">=24"
   },
   "scripts": {
-    "start": "node --env-file-if-exists=.env src/server.js",
-    "migrate": "node --env-file-if-exists=.env src/migrate.js",
-    "test": "node --test"
+    "dev": "pnpm -r --parallel dev",
+    "build": "pnpm -r build",
+    "test": "pnpm legacy:test && pnpm -r test",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "typecheck": "pnpm --filter @dionysos/shared build && pnpm -r typecheck",
+    "legacy:start": "node --env-file-if-exists=.env src/server.js",
+    "legacy:migrate": "node --env-file-if-exists=.env src/migrate.js",
+    "legacy:test": "node --test \"test/**/*.test.js\""
   },
   "dependencies": {
     "pg": "^8.23.1"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.16.0",
+    "globals": "^17.15.0",
+    "prettier": "^3.10.2",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.74.0",
+    "vitest": "^5.1.2"
   }
 }

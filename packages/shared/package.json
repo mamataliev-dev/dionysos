@@ -1,0 +1,19 @@
+{
+  "name": "@dionysos/shared",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Shared zod schemas and types for Product, Movement and the qty rules",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "zod": "^4.6.7"
+  }
+}

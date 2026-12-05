@@ -1,0 +1,14 @@
+{
+  "name": "@dionysos/api",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "echo 'apps/api is scaffolded in a later phase'",
+    "build": "tsc",
+    "typecheck": "tsc --noEmit",
+    "test": "echo 'no tests yet'"
+  },
+  "dependencies": {
+    "@dionysos/shared": "workspace:*"
+  }
+}
