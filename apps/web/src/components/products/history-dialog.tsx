@@ -10,7 +10,7 @@ import { cn } from "@/lib/cn";
 import { errorMessage, isServerDown, SERVER_DOWN_MESSAGE } from "@/lib/api/errors";
 import { HISTORY_PAGE_SIZE, useMovements } from "@/lib/api/use-movements";
 import { useIsDesktop } from "@/lib/use-page-size";
-import { useState } from "react";
+import { useState, type RefObject } from "react";
 
 export interface HistoryTarget {
   sku: string;
@@ -79,7 +79,7 @@ function Cards({ items }: { items: Movement[] }) {
 
 function Table({ items }: { items: Movement[] }) {
   return (
-    <table className="w-full table-fixed border-collapse">
+    <table aria-label="Movements" className="w-full table-fixed border-collapse">
       <thead>
         <tr className="bg-surface text-left text-caption text-text-muted">
           <th scope="col" className="w-[190px] px-4 py-2 font-normal">
@@ -138,10 +138,13 @@ export function HistoryDialog({
   target,
   stock,
   onClose,
+  fallbackFocusRef,
 }: {
   target: HistoryTarget;
   stock?: number;
   onClose: () => void;
+  /** Where focus goes if the button that opened the dialog is gone or disabled. */
+  fallbackFocusRef?: RefObject<HTMLElement | null>;
 }) {
   const desktop = useIsDesktop();
   const [page, setPage] = useState(1);
@@ -217,6 +220,7 @@ export function HistoryDialog({
         if (!open) onClose();
       }}
       title="History"
+      fallbackFocusRef={fallbackFocusRef}
     >
       <div>
         <p className="text-body font-semibold break-words text-text">{target.name}</p>

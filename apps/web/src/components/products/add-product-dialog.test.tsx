@@ -2,7 +2,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Providers } from "@/app/providers";
-import { jsonResponse, mockViewport } from "@/test-utils";
+import { findLiveMessage, jsonResponse, mockViewport } from "@/test-utils";
 import { ProductsPage } from "./products-page";
 
 vi.mock("next/navigation", () => ({
@@ -162,7 +162,7 @@ describe.each([
       sku: "B-200",
       name: "Чайник электрический",
     });
-    expect(await screen.findByRole("status")).toHaveTextContent("Added · B-200");
+    expect(await findLiveMessage("status")).toHaveTextContent("Added · B-200");
     expect(await screen.findByText("Чайник электрический")).toBeInTheDocument();
     expect(trigger).toHaveFocus();
   });

@@ -18,6 +18,7 @@ export function ResponsiveDialog({
   initialFocusRef,
   actions,
   wide = false,
+  fallbackFocusRef,
   children,
 }: {
   open: boolean;
@@ -31,6 +32,8 @@ export function ResponsiveDialog({
   actions?: ReactNode;
   /** A 960 px dialog from md up, for tables. The phone sheet is the same either way. */
   wide?: boolean;
+  /** Where focus goes when the opener is gone or disabled. Without it, focus is not moved. */
+  fallbackFocusRef?: RefObject<HTMLElement | null>;
   children?: ReactNode;
 }) {
   // Radix only returns focus to its own <Dialog.Trigger>. This dialog is opened from state by
@@ -57,13 +60,18 @@ export function ResponsiveDialog({
             event.preventDefault();
             const target = opener.current;
             opener.current = null;
-            // The opener can be gone if the list re-rendered while the dialog was open.
-            if (target?.isConnected) target.focus();
+            // The opener can be gone, or disabled (Write off is off once the stock is 0), and a
+            // disabled button cannot take focus. Then focus goes to the fallback so it is not lost.
+            const usable =
+              target?.isConnected &&
+              !(target as { disabled?: boolean }).disabled &&
+              target.getAttribute("aria-disabled") !== "true";
+            (usable ? target : fallbackFocusRef?.current)?.focus();
           }}
           style={{ "--dialog-width": wide ? "960px" : "480px" } as CSSProperties}
           className={cn(
             // Phone: a bottom sheet.
-            "fixed inset-x-0 bottom-0 z-50 flex max-h-[90dvh] flex-col gap-4 overflow-y-auto rounded-t-container bg-bg px-4 pt-2 pb-6 shadow-overlay",
+            "fixed inset-x-0 bottom-0 z-50 flex max-h-[90dvh] outline-none flex-col gap-4 overflow-y-auto rounded-t-container bg-bg px-4 pt-2 pb-6 shadow-overlay",
             "data-[state=open]:animate-sheet-in motion-reduce:animate-none",
             // Desktop: a centered dialog.
             "md:inset-auto md:top-1/2 md:left-1/2 md:w-(--dialog-width) md:max-w-[calc(100vw-32px)] md:-translate-x-1/2 md:-translate-y-1/2 md:rounded-container md:px-6 md:pt-4",

@@ -2,7 +2,7 @@
 
 import { REASON_MAX_LENGTH } from "@dionysos/shared";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { Button } from "@/components/ui/button";
 import { QuantityInput } from "@/components/ui/quantity-input";
@@ -48,10 +48,13 @@ export function StockDialog({
   target,
   stock,
   onClose,
+  fallbackFocusRef,
 }: {
   target: StockTarget;
   stock: number;
   onClose: () => void;
+  /** Where focus goes if the button that opened the dialog is gone or disabled. */
+  fallbackFocusRef?: RefObject<HTMLElement | null>;
 }) {
   const { sku, name, kind } = target;
   const copy = COPY[kind];
@@ -110,6 +113,7 @@ export function StockDialog({
         if (!next && !pending) onClose();
       }}
       title={copy.title}
+      fallbackFocusRef={fallbackFocusRef}
       initialFocusRef={qtyRef}
       actions={
         <DialogActions>

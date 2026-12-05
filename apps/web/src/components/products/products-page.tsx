@@ -1,7 +1,7 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { TopBar } from "@/components/layout/top-bar";
 import { Banner } from "@/components/ui/banner";
 import { errorMessage, isServerDown, SERVER_DOWN_MESSAGE } from "@/lib/api/errors";
@@ -92,9 +92,18 @@ export function ProductsPage() {
     />
   ) : null;
 
+  const mainRef = useRef<HTMLElement>(null);
   const stale = query.isPlaceholderData;
   const emptyCatalog = Boolean(data) && !stale && data?.total === 0 && term === "";
   const showSearch = (Boolean(data) && !emptyCatalog) || input !== "";
+
+  // Said aloud after a search settles, because the list changes without any focus move.
+  const resultsAnnouncement =
+    data && !stale && term !== ""
+      ? data.total === 0
+        ? `No products match "${term}"`
+        : `${data.total} ${data.total === 1 ? "product" : "products"} found for "${term}"`
+      : "";
 
   let content;
   if (!data) {
@@ -162,6 +171,7 @@ export function ProductsPage() {
           // The balance the list shows now. If the product left the page, the balance when picked.
           stock={data?.items.find((item) => item.sku === stockTarget.sku)?.qty ?? stockTarget.qty}
           onClose={() => setStockTarget(null)}
+          fallbackFocusRef={mainRef}
         />
       )}
       {historyTarget && (
@@ -170,6 +180,7 @@ export function ProductsPage() {
           target={historyTarget}
           stock={data?.items.find((item) => item.sku === historyTarget.sku)?.qty}
           onClose={() => setHistoryTarget(null)}
+          fallbackFocusRef={mainRef}
         />
       )}
       {showSearch && (
@@ -184,7 +195,13 @@ export function ProductsPage() {
           </div>
         </div>
       )}
-      <main className="mx-auto w-full max-w-[1100px] px-4 py-4 md:py-6">{content}</main>
+      {/* Always in the page, so a change in its text is announced. */}
+      <p role="status" aria-label="Search results" className="sr-only">
+        {resultsAnnouncement}
+      </p>
+      <main ref={mainRef} tabIndex={-1} className="mx-auto w-full max-w-[1100px] px-4 py-4 md:py-6">
+        {content}
+      </main>
     </div>
   );
 }
