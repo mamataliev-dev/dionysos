@@ -1,12 +1,13 @@
 import { ConflictException, Injectable, NotFoundException } from "@nestjs/common";
 import { offsetOf } from "../common/pagination";
 import type { Page, PageQueryDto } from "../common/pagination";
-import { Prisma } from "../generated/prisma/client";
+import { MovementType, Prisma } from "../generated/prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
 import type { CreateProductDto, ListProductsQueryDto, MovementDto, ProductDto } from "./dto";
 import { PRODUCT_SELECT, toProductDto } from "./product-row";
 import { bySku, escapeLike, isUniqueViolation } from "./sku";
 
+export const INITIAL_STOCK_REASON = "Initial stock";
 const SKU_INDEX = "products_sku_lower_key";
 
 /** One snapshot for the count and the page, so the total matches the items. */
@@ -20,8 +21,24 @@ export class ProductsService {
     return this.prisma.guard(async () => {
       try {
         // No "does it exist" pre-check: it would race. The unique index on lower(sku) decides.
+        const qty = dto.qty ?? 0;
         const row = await this.prisma.product.create({
-          data: { sku: dto.sku, name: dto.name },
+          data: {
+            sku: dto.sku,
+            name: dto.name,
+            // A nested create is one transaction: the stock never exists without its movement.
+            ...(qty > 0 && {
+              qty,
+              movements: {
+                create: {
+                  type: MovementType.RECEIVE,
+                  qty,
+                  balanceAfter: qty,
+                  reason: INITIAL_STOCK_REASON,
+                },
+              },
+            }),
+          },
           select: PRODUCT_SELECT,
         });
         return toProductDto(row);
@@ -50,9 +67,10 @@ export class ProductsService {
           this.prisma.product.findMany({
             where,
             select: PRODUCT_SELECT,
-            // Case-sensitive on purpose: Prisma cannot order by lower(sku). The order follows
-            // the database collation, so "b-1" and "A-2" may interleave differently.
-            orderBy: [{ sku: "asc" }, { id: "asc" }],
+            // Case-sensitive on purpose: Prisma cannot order by lower(sku) or lower(name). The
+            // order follows the database collation, so "b-1" and "A-2" may interleave
+            // differently. The id keeps pages stable when the sorted values tie.
+            orderBy: [{ [query.sort ?? "sku"]: query.dir ?? "asc" }, { id: "asc" }],
             skip: offsetOf(query),
             take: query.pageSize,
           }),

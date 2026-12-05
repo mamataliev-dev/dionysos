@@ -1,4 +1,9 @@
-import { REASON_MAX_LENGTH, stockOperationSchema, type StockOperation } from "@dionysos/shared";
+import {
+  QTY_MAX,
+  REASON_MAX_LENGTH,
+  stockOperationSchema,
+  type StockOperation,
+} from "@dionysos/shared";
 import { z } from "zod";
 
 export type StockKind = "receive" | "ship";
@@ -9,9 +14,6 @@ export const QTY_POSITIVE_MESSAGE = "Quantity must be greater than 0";
 export const QTY_TOO_LARGE_MESSAGE = "Quantity is too large";
 export const QTY_WHOLE_MESSAGE = "Quantity must be a whole number";
 export const REASON_LENGTH_MESSAGE = `Reason can be up to ${REASON_MAX_LENGTH} characters`;
-
-/** The API stores the balance as a 32-bit integer. */
-const QTY_MAX = 2_147_483_647;
 
 export const overStockMessage = (stock: number) =>
   `Only ${stock} in stock. You can't write off more`;

@@ -6,6 +6,7 @@ import { useForm } from "react-hook-form";
 import { Banner } from "@/components/ui/banner";
 import { Button } from "@/components/ui/button";
 import { DialogActions, ResponsiveDialog } from "@/components/ui/responsive-dialog";
+import { QuantityInput } from "@/components/ui/quantity-input";
 import { TextInput } from "@/components/ui/text-input";
 import { useToast } from "@/components/ui/toast";
 import { ApiError, errorMessage, isServerDown, SERVER_DOWN_MESSAGE } from "@/lib/api/errors";
@@ -43,11 +44,12 @@ export function AddProductDialog({
     formState: { errors },
   } = useForm<AddProductFormValues, unknown, AddProductFormOutput>({
     resolver: zodResolver(addProductFormSchema),
-    defaultValues: { sku: "", name: "" },
+    defaultValues: { sku: "", name: "", qty: "" },
   });
 
   const { ref: registerSkuRef, onChange: onSkuChange, ...skuField } = register("sku");
   const { onChange: onNameChange, ...nameField } = register("name");
+  const { onChange: onQtyChange, ...qtyField } = register("qty");
   const pending = mutation.isPending;
 
   function clearStaleError() {
@@ -85,7 +87,7 @@ export function AddProductDialog({
         else if (!pending) close();
       }}
       title="Add product"
-      description="New products start with 0 in stock"
+      description="Set the opening quantity, or leave it empty or 0 for no stock"
       initialFocusRef={skuRef}
       actions={
         <DialogActions>
@@ -135,6 +137,17 @@ export function AddProductDialog({
           placeholder="e.g. Кружка белая"
           error={errors.name?.message}
           autoComplete="off"
+        />
+        <QuantityInput
+          {...qtyField}
+          onChange={(event) => {
+            clearStaleError();
+            return onQtyChange(event);
+          }}
+          // register() types `max` as string | number, which QuantityInput does not accept.
+          max={undefined}
+          label="Quantity (optional)"
+          error={errors.qty?.message}
         />
       </form>
     </ResponsiveDialog>

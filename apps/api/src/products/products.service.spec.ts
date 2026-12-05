@@ -31,6 +31,35 @@ describe("ProductsService", () => {
       expect(fake.product.findFirst).not.toHaveBeenCalled(); // no racy pre-check
     });
 
+    it("records the opening stock as a RECEIVE movement in the same create", async () => {
+      const { fake, service } = setup();
+      fake.product.create.mockResolvedValue({ sku: "A-100", name: "Mug", qty: 5, ...AT });
+      await expect(service.create({ sku: "A-100", name: "Mug", qty: 5 })).resolves.toMatchObject({
+        qty: 5,
+      });
+      expect(fake.product.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: {
+            sku: "A-100",
+            name: "Mug",
+            qty: 5,
+            movements: {
+              create: { type: "RECEIVE", qty: 5, balanceAfter: 5, reason: "Initial stock" },
+            },
+          },
+        }),
+      );
+    });
+
+    it("writes no movement when the opening quantity is 0", async () => {
+      const { fake, service } = setup();
+      fake.product.create.mockResolvedValue({ sku: "A-100", name: "Mug", qty: 0, ...AT });
+      await service.create({ sku: "A-100", name: "Mug", qty: 0 });
+      expect(fake.product.create).toHaveBeenCalledWith(
+        expect.objectContaining({ data: { sku: "A-100", name: "Mug" } }),
+      );
+    });
+
     it("maps a unique violation on the lower(sku) index to 409", async () => {
       const { fake, service } = setup();
       fake.product.create.mockRejectedValue(
@@ -66,6 +95,17 @@ describe("ProductsService", () => {
         take: 10,
       });
       expect(fake.product.count).toHaveBeenCalledWith({ where: {} });
+    });
+
+    it("sorts by the requested field and direction", async () => {
+      const { fake, service } = setup();
+      fake.product.findMany.mockResolvedValue([]);
+      fake.product.count.mockResolvedValue(0);
+      await service.list(query({ sort: "qty", dir: "desc" }));
+      expect(fake.product.findMany.mock.calls[0][0].orderBy).toEqual([
+        { qty: "desc" },
+        { id: "asc" },
+      ]);
     });
 
     it("searches SKU or name case-insensitively and escapes LIKE wildcards", async () => {

@@ -2,6 +2,9 @@
 // Use size={20} inside dense rows. Icons are decorative: Lucide sets aria-hidden unless an
 // aria-label is passed, so give the button or link that holds an icon its own accessible name.
 export {
+  ArrowDown as SortDescIcon,
+  ArrowUp as SortAscIcon,
+  ArrowUpDown as SortNoneIcon,
   ChevronLeft as ChevronLeftIcon,
   ChevronRight as ChevronRightIcon,
   CircleAlert as AlertIcon,

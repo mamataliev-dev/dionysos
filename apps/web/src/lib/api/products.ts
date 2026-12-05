@@ -1,4 +1,5 @@
 import {
+  DEFAULT_PRODUCT_SORT,
   movementSchema,
   pageOf,
   productSchema,
@@ -6,6 +7,8 @@ import {
   type Movement,
   type Page,
   type Product,
+  type ProductSortField,
+  type SortDirection,
   type StockOperation,
 } from "@dionysos/shared";
 import { request } from "./client";
@@ -17,6 +20,9 @@ export interface ListProductsParams {
   page: number;
   pageSize: number;
   search?: string;
+  /** Left out, the API sorts by SKU, ascending. */
+  sort?: ProductSortField;
+  dir?: SortDirection;
   signal?: AbortSignal;
 }
 
@@ -24,8 +30,13 @@ export const productKeys = {
   all: ["products"] as const,
   /** Every cached `Page<Product>`, whichever page or search. */
   lists: ["products", "list"] as const,
-  list: (page: number, pageSize: number, search = "") =>
-    ["products", "list", { page, pageSize, search }] as const,
+  list: (
+    page: number,
+    pageSize: number,
+    search = "",
+    sort: ProductSortField = DEFAULT_PRODUCT_SORT.sort,
+    dir: SortDirection = DEFAULT_PRODUCT_SORT.dir,
+  ) => ["products", "list", { page, pageSize, search, sort, dir }] as const,
   /** Its own root, so the list helpers for stock changes never touch `Page<Movement>`. */
   history: (sku: string, page: number, pageSize: number) =>
     ["product-history", sku, { page, pageSize }] as const,
@@ -56,10 +67,20 @@ export function listProducts({
   page,
   pageSize,
   search,
+  sort,
+  dir,
   signal,
 }: ListProductsParams): Promise<Page<Product>> {
+  // The default order is left out of the URL, so the plain request stays what it was.
+  const custom = sort !== undefined && (sort !== DEFAULT_PRODUCT_SORT.sort || dir === "desc");
   return request("/products", {
-    query: { page, pageSize, search: search || undefined },
+    query: {
+      page,
+      pageSize,
+      search: search || undefined,
+      sort: custom ? sort : undefined,
+      dir: custom ? dir : undefined,
+    },
     schema: productPageSchema,
     signal,
   });

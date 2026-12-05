@@ -16,6 +16,27 @@ describe("addProductFormSchema", () => {
     });
   });
 
+  it.each([
+    [undefined, undefined],
+    ["", undefined],
+    ["0", undefined],
+    [" 12 ", 12],
+  ])("reads the opening quantity %j as %j", (qty, expected) => {
+    const parsed = addProductFormSchema.parse({ sku: "A-100", name: "Mug", qty });
+    expect(parsed.qty).toBe(expected);
+  });
+
+  it.each([
+    ["-1", "Quantity can't be negative"],
+    ["2.5", "Quantity must be a whole number"],
+    ["abc", "Quantity must be a whole number"],
+    ["2147483648", "Quantity is too large"],
+  ])("rejects the opening quantity %j", (qty, message) => {
+    const result = addProductFormSchema.safeParse({ sku: "A-100", name: "Mug", qty });
+    expect(result.success).toBe(false);
+    expect(result.error?.issues[0]).toMatchObject({ path: ["qty"], message });
+  });
+
   it("asks for a SKU and a name when they are empty or blank", () => {
     expect(messages("", "  ")).toEqual({ sku: ENTER_SKU_MESSAGE, name: ENTER_NAME_MESSAGE });
   });

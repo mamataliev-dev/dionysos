@@ -110,6 +110,51 @@ describe("ProductsPage", () => {
     expect(await screen.findByText("Product 1")).toBeInTheDocument();
   });
 
+  it("sorts from a column title on desktop, back to page 1, keeping the URL clean", async () => {
+    mockViewport(true);
+    const api = stubApi(25);
+    renderPage();
+    await screen.findByRole("table");
+
+    await userEvent.click(screen.getByRole("button", { name: "Next" }));
+    await screen.findByText("Product 8");
+
+    await userEvent.click(screen.getByRole("button", { name: "In stock" }));
+    await waitFor(() =>
+      expect(requestedUrls(api)).toContain("/api/products?page=1&pageSize=7&sort=qty&dir=asc"),
+    );
+    expect(screen.getByRole("columnheader", { name: "In stock" })).toHaveAttribute(
+      "aria-sort",
+      "ascending",
+    );
+
+    await userEvent.click(screen.getByRole("button", { name: "In stock" }));
+    await waitFor(() =>
+      expect(requestedUrls(api)).toContain("/api/products?page=1&pageSize=7&sort=qty&dir=desc"),
+    );
+    expect(screen.getByRole("columnheader", { name: "In stock" })).toHaveAttribute(
+      "aria-sort",
+      "descending",
+    );
+    expect(window.location.search).toBe("");
+  });
+
+  it("sorts from the Sort by control on a phone", async () => {
+    mockViewport(false);
+    const api = stubApi(25);
+    renderPage();
+    await screen.findByText("Product 1");
+
+    await userEvent.selectOptions(screen.getByLabelText("Sort by"), "name");
+    await waitFor(() =>
+      expect(requestedUrls(api)).toContain("/api/products?page=1&pageSize=10&sort=name&dir=asc"),
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Ascending, switch to descending" }));
+    await waitFor(() =>
+      expect(requestedUrls(api)).toContain("/api/products?page=1&pageSize=10&sort=name&dir=desc"),
+    );
+  });
+
   it("shows the empty catalog", async () => {
     mockViewport(false);
     stubApi(0);

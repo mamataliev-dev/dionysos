@@ -156,3 +156,48 @@ describe("balance highlight", () => {
     expect(screen.getByText("21").parentElement).not.toHaveClass("bg-accent-tint");
   });
 });
+
+describe("ProductList column sorting", () => {
+  it("has no sort buttons without onSort", () => {
+    render(<ProductList items={items} layout="table" />);
+    expect(screen.queryByRole("button", { name: /Name/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "Name" })).not.toHaveAttribute("aria-sort");
+  });
+
+  it("marks the sorted column with aria-sort and the others as none", () => {
+    render(
+      <ProductList
+        items={items}
+        layout="table"
+        sort={{ sort: "name", dir: "desc" }}
+        onSort={() => {}}
+      />,
+    );
+    expect(screen.getByRole("columnheader", { name: "Name" })).toHaveAttribute(
+      "aria-sort",
+      "descending",
+    );
+    expect(screen.getByRole("columnheader", { name: "SKU" })).toHaveAttribute("aria-sort", "none");
+  });
+
+  it.each([
+    ["SKU", "sku"],
+    ["Name", "name"],
+    ["Created at", "createdAt"],
+    ["Updated at", "updatedAt"],
+    ["In stock", "qty"],
+  ])("calls onSort with the field when %s is clicked", async (title, field) => {
+    const onSort = vi.fn();
+    const user = userEvent.setup();
+    render(
+      <ProductList
+        items={items}
+        layout="table"
+        sort={{ sort: "sku", dir: "asc" }}
+        onSort={onSort}
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: title }));
+    expect(onSort).toHaveBeenCalledWith(field);
+  });
+});

@@ -19,6 +19,30 @@ describeDb("products (real database)", () => {
     });
   });
 
+  it("creates a product with opening stock and one RECEIVE movement", async () => {
+    const res = await create("A-100", "White mug", 7).expect(201);
+    expect(res.body.qty).toBe(7);
+    const history = await http().get("/api/products/A-100/history").expect(200);
+    expect(history.body.items).toEqual([
+      expect.objectContaining({
+        type: "RECEIVE",
+        qty: 7,
+        balanceAfter: 7,
+        reason: "Initial stock",
+      }),
+    ]);
+  });
+
+  it("writes no movement for an opening quantity of 0", async () => {
+    await create("A-100", "White mug", 0).expect(201);
+    expect(await count("stock_movements")).toBe(0);
+  });
+
+  it.each([-1, 2.5, 2147483648])("rejects an opening quantity of %s with 400", async (qty) => {
+    await create("A-100", "x", qty).expect(400);
+    expect(await count("products")).toBe(0);
+  });
+
   it("rejects a duplicate SKU in any letter case with 409", async () => {
     await create("A-100").expect(201);
     const res = await create("a-100").expect(409);
@@ -64,6 +88,23 @@ describeDb("products (real database)", () => {
     expect(skus(second.body)).toEqual(["c-300"]);
     const beyond = await http().get("/api/products").query({ pageSize: 2, page: 9 }).expect(200);
     expect(beyond.body).toEqual({ items: [], total: 3 });
+  });
+
+  it("sorts by name, stock and dates in both directions, across pages", async () => {
+    await create("A-1", "Cup").expect(201);
+    await create("A-2", "Apple").expect(201);
+    await create("A-3", "Bowl").expect(201);
+    await receive("A-3", { qty: 5 }).expect(200);
+    await receive("A-1", { qty: 2 }).expect(200);
+    const sorted = async (query: object) =>
+      skus((await http().get("/api/products").query(query).expect(200)).body);
+    expect(await sorted({ sort: "name" })).toEqual(["A-2", "A-3", "A-1"]);
+    expect(await sorted({ sort: "name", dir: "desc" })).toEqual(["A-1", "A-3", "A-2"]);
+    expect(await sorted({ sort: "qty", dir: "desc" })).toEqual(["A-3", "A-1", "A-2"]);
+    expect(await sorted({ sort: "qty" })).toEqual(["A-2", "A-1", "A-3"]);
+    expect(await sorted({ sort: "createdAt", dir: "desc" })).toEqual(["A-3", "A-2", "A-1"]);
+    expect(await sorted({ sort: "updatedAt", dir: "desc" })).toEqual(["A-1", "A-3", "A-2"]);
+    expect(await sorted({ sort: "name", dir: "desc", pageSize: 2, page: 2 })).toEqual(["A-2"]);
   });
 
   it("rejects a page size over 100 and a bad page", async () => {

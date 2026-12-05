@@ -158,6 +158,33 @@ describe("products and stock routes (database faked)", () => {
       expect(fake.product.count.mock.calls[0][0].where).toEqual(args.where);
     });
 
+    it.each(["sku", "name", "createdAt", "updatedAt", "qty"])(
+      "sorts by %s in both directions, with the id as tiebreaker",
+      async (field) => {
+        list();
+        await http().get("/api/products").query({ sort: field, dir: "desc" }).expect(200);
+        expect(fake.product.findMany.mock.calls[0][0].orderBy).toEqual([
+          { [field]: "desc" },
+          { id: "asc" },
+        ]);
+        fake.product.findMany.mockClear();
+        await http().get("/api/products").query({ sort: field }).expect(200);
+        expect(fake.product.findMany.mock.calls[0][0].orderBy).toEqual([
+          { [field]: "asc" },
+          { id: "asc" },
+        ]);
+      },
+    );
+
+    it.each([
+      ["an unknown sort field", { sort: "id" }],
+      ["a raw column", { sort: "sku; drop table products" }],
+      ["an unknown direction", { dir: "up" }],
+    ])("rejects %s with 400", async (_label, query) => {
+      await http().get("/api/products").query(query).expect(400);
+      expect(fake.product.findMany).not.toHaveBeenCalled();
+    });
+
     it("treats a blank search as no filter and keeps the total past the last page", async () => {
       list([], 5);
       const res = await http().get("/api/products").query({ search: "  ", page: 9 }).expect(200);

@@ -22,7 +22,7 @@ function stubApi(catalog: Catalog, createResponse?: () => Response | Promise<Res
   const fetchMock = vi.fn(async (_url: string, init?: RequestInit) => {
     if (init?.method === "POST") {
       if (createResponse) return createResponse();
-      const body = JSON.parse(String(init.body)) as { sku: string; name: string };
+      const body = JSON.parse(String(init.body)) as { sku: string; name: string; qty?: number };
       if (catalog.some((p) => p.sku.toLowerCase() === body.sku.toLowerCase())) {
         return jsonResponse(
           { statusCode: 409, message: `A product with SKU ${body.sku} already exists` },
@@ -31,7 +31,7 @@ function stubApi(catalog: Catalog, createResponse?: () => Response | Promise<Res
       }
       const product = {
         ...body,
-        qty: 0,
+        qty: body.qty ?? 0,
         createdAt: "2026-12-05T10:00:00.000Z",
         updatedAt: "2026-12-06T09:30:00.000Z",
       };
@@ -88,10 +88,61 @@ describe.each([
     const dialog = await openDialog(userEvent.setup());
 
     expect(within(dialog).getByLabelText("SKU")).toHaveFocus();
-    expect(within(dialog).getByText("New products start with 0 in stock")).toBeInTheDocument();
+    expect(
+      within(dialog).getByText("Set the opening quantity, or leave it empty or 0 for no stock"),
+    ).toBeInTheDocument();
     expect(
       within(dialog).getByText("Letters, a dash, then digits, e.g. A-100"),
     ).toBeInTheDocument();
+  });
+
+  it("sends the opening quantity with the product", async () => {
+    const fetchMock = stubApi([]);
+    renderPage();
+    const user = userEvent.setup();
+    const dialog = await openDialog(user);
+    await user.type(within(dialog).getByLabelText("SKU"), "A-100");
+    await user.type(within(dialog).getByLabelText("Name"), "Кружка");
+    await user.type(within(dialog).getByLabelText("Quantity (optional)"), "5");
+    await user.click(within(dialog).getByRole("button", { name: "Add product" }));
+
+    await waitFor(() => expect(posts(fetchMock)).toHaveLength(1));
+    expect(JSON.parse(String(posts(fetchMock)[0]?.[1]?.body))).toEqual({
+      sku: "A-100",
+      name: "Кружка",
+      qty: 5,
+    });
+  });
+
+  it("sends no quantity when it is left empty or 0", async () => {
+    const fetchMock = stubApi([]);
+    renderPage();
+    const user = userEvent.setup();
+    const dialog = await openDialog(user);
+    await user.type(within(dialog).getByLabelText("SKU"), "A-100");
+    await user.type(within(dialog).getByLabelText("Name"), "Кружка");
+    await user.type(within(dialog).getByLabelText("Quantity (optional)"), "0");
+    await user.click(within(dialog).getByRole("button", { name: "Add product" }));
+
+    await waitFor(() => expect(posts(fetchMock)).toHaveLength(1));
+    expect(JSON.parse(String(posts(fetchMock)[0]?.[1]?.body))).toEqual({
+      sku: "A-100",
+      name: "Кружка",
+    });
+  });
+
+  it("rejects a negative quantity and sends nothing", async () => {
+    const fetchMock = stubApi([]);
+    renderPage();
+    const user = userEvent.setup();
+    const dialog = await openDialog(user);
+    await user.type(within(dialog).getByLabelText("SKU"), "A-100");
+    await user.type(within(dialog).getByLabelText("Name"), "Кружка");
+    await user.type(within(dialog).getByLabelText("Quantity (optional)"), "-1");
+    await user.click(within(dialog).getByRole("button", { name: "Add product" }));
+
+    expect(await within(dialog).findByText("Quantity can't be negative")).toBeInTheDocument();
+    expect(posts(fetchMock)).toHaveLength(0);
   });
 
   it("shows both empty-field messages and sends nothing", async () => {

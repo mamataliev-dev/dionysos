@@ -39,7 +39,8 @@ export const useRealDatabase = () => {
     http,
     /** Direct database access for assertions and for setting up states the API cannot. */
     db: () => admin,
-    create: (sku: string, name = "Widget") => http().post("/api/products").send({ sku, name }),
+    create: (sku: string, name = "Widget", qty?: number) =>
+      http().post("/api/products").send({ sku, name, qty }),
     receive: (sku: string, body: object) => http().post(`/api/products/${sku}/receive`).send(body),
     ship: (sku: string, body: object) => http().post(`/api/products/${sku}/ship`).send(body),
     qtyOf: async (sku: string) =>
