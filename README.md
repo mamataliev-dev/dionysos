@@ -113,6 +113,22 @@ With `DATABASE_URL` set it uses local `pg_dump`/`psql`. Otherwise it uses the `d
 - Migration is a separate step. The app never creates the table itself.
 - The app shuts down gracefully (exit code 0) on a stop signal.
 
+### New web app (`apps/web`, in progress)
+
+The Next.js frontend. So far it has the scaffold, the design tokens from the Figma file, the base components and the typed API client (Phase 6.1). The product screens come in the next sub-phases. It is not in Docker Compose yet.
+
+```bash
+pnpm --filter @dionysos/api start        # the API, on PORT (default 3000)
+pnpm --filter @dionysos/web dev          # http://localhost:3001
+pnpm --filter @dionysos/web test         # Vitest, no API or database needed
+```
+
+- The browser calls the API on its own origin under `/api`. nginx will route it in production. In development a rewrite in `apps/web/next.config.ts` sends `/api/*` to `API_URL` (default `http://localhost:3000`). Next.js bakes the rewrite into the build, so `API_URL` must be set when running `next build`; changing it at `next start` has no effect. `NEXT_PUBLIC_API_BASE` (default `/api`) changes the path the browser calls and is inlined at build time. Next.js reads `.env` files from `apps/web`, not the repo root, so set these in the environment or in `apps/web/.env.local`.
+- The web app listens on port 3001 so it does not clash with the API.
+- `http://localhost:3001/preview` is a temporary page that shows every base component in its states, to compare with the Figma Components board. Resize across 768 px to see the bottom sheet become a dialog. It is removed or replaced when the product screens land.
+- Theme tokens (color, type, radius, shadow, tap target) are in `apps/web/src/app/globals.css`. The base components are in `apps/web/src/components/ui/`, and the API client and its error mapping are in `apps/web/src/lib/api/`.
+- A `503`, `502` or `504` response, or a network failure, becomes "Can't reach the server". In development, a plain-text `500` from the rewrite proxy (API not running) counts too. Other `4xx` responses show the server's own message. Anything else shows a generic message, never the server's internal details.
+
 ## What's done
 
 - [x] HTTP app on plain Node.js (`pg` is the only dependency), GET routes only

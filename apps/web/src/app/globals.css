@@ -1,0 +1,131 @@
+@import "tailwindcss";
+
+@theme {
+  --color-bg: #ffffff;
+  --color-surface: #f4f5f7;
+  --color-border: #e3e6eb;
+  --color-border-strong: #8a93a3;
+  --color-text: #111827;
+  --color-text-muted: #5b6472;
+  --color-accent: #2457d6;
+  --color-accent-hover: #1c47b5;
+  --color-accent-pressed: #173a94;
+  --color-accent-tint: #ebf1ff;
+  --color-on-accent: #ffffff;
+  --color-danger: #c4281c;
+  --color-danger-tint: #fef1f1;
+  --color-success: #13733a;
+  --color-success-tint: #eaf7ef;
+
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, monospace;
+
+  --text-title: 22px;
+  --text-title--line-height: 28px;
+  --text-title--letter-spacing: -0.2px;
+  --text-title--font-weight: 600;
+  --text-body: 16px;
+  --text-body--line-height: 24px;
+  --text-small: 14px;
+  --text-small--line-height: 20px;
+  --text-caption: 12px;
+  --text-caption--line-height: 16px;
+  --text-button: 16px;
+  --text-button--line-height: 24px;
+  --text-button--font-weight: 600;
+  --text-qty: 26px;
+  --text-qty--line-height: 32px;
+  --text-qty--font-weight: 600;
+  --text-sku: 14px;
+  --text-sku--line-height: 20px;
+
+  --radius-control: 8px;
+  --radius-container: 12px;
+  --shadow-overlay: 0 8px 24px 0 rgb(17 24 39 / 0.12);
+  --size-tap-min: 48px;
+
+  /* The sheet slides up on phones and the dialog fades in on desktop. */
+  --animate-sheet-in: sheet-in 200ms ease-out;
+  --animate-dialog-in: dialog-in 150ms ease-out;
+  --animate-fade-in: fade-in 150ms ease-out;
+
+  @keyframes sheet-in {
+    from {
+      transform: translateY(100%);
+    }
+    to {
+      transform: translateY(0);
+    }
+  }
+
+  @keyframes dialog-in {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+
+  @keyframes fade-in {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+}
+
+@utility min-h-tap {
+  min-height: var(--size-tap-min);
+}
+
+@utility min-w-tap {
+  min-width: var(--size-tap-min);
+}
+
+@utility size-tap {
+  width: var(--size-tap-min);
+  height: var(--size-tap-min);
+}
+
+/*
+ * Input frames. Focus is a 2 px accent ring (it carries the 3:1 contrast) plus a 4 px
+ * accent-tint halo. The frame keeps a 1 px border and draws the second pixel with an inset
+ * shadow, so the field does not change size when it gains focus or an error.
+ */
+@utility field-ring {
+  &:focus-within {
+    border-color: var(--color-accent);
+    box-shadow:
+      inset 0 0 0 1px var(--color-accent),
+      0 0 0 4px var(--color-accent-tint);
+  }
+}
+
+@utility field-ring-error {
+  border-color: var(--color-danger);
+  box-shadow: inset 0 0 0 1px var(--color-danger);
+
+  &:focus-within {
+    box-shadow:
+      inset 0 0 0 1px var(--color-danger),
+      0 0 0 4px var(--color-accent-tint);
+  }
+}
+
+@layer base {
+  body {
+    background-color: var(--color-bg);
+    color: var(--color-text);
+    font-family: var(--font-sans);
+    font-size: var(--text-body);
+    line-height: var(--text-body--line-height);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+}
