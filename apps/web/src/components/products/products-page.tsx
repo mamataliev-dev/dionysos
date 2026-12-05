@@ -1,33 +1,65 @@
 "use client";
 
-import { useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { useEffect, useState } from "react";
 import { TopBar } from "@/components/layout/top-bar";
 import { Banner } from "@/components/ui/banner";
 import { errorMessage, isServerDown, SERVER_DOWN_MESSAGE } from "@/lib/api/errors";
 import { useProducts } from "@/lib/api/use-products";
+import { useDebouncedValue } from "@/lib/use-debounced-value";
 import { PAGE_SIZE, useIsDesktop } from "@/lib/use-page-size";
 import { EmptyState } from "./empty-state";
 import { ListSkeleton } from "./list-skeleton";
+import { NoResults } from "./no-results";
 import { Pagination } from "./pagination";
 import { ProductList } from "./product-list";
+import { SearchBar } from "./search-bar";
 
 const SKELETON_BEFORE_VIEWPORT = 4;
+const SEARCH_DEBOUNCE_MS = 300;
+const SEARCH_PARAM = "q";
 
 export function ProductsPage() {
   const isDesktop = useIsDesktop();
   const pageSize = isDesktop === null ? null : isDesktop ? PAGE_SIZE.desktop : PAGE_SIZE.phone;
   const layout = isDesktop ? "table" : "cards";
 
-  const [view, setView] = useState<{ page: number; size: number | null }>({
-    page: 1,
-    size: null,
-  });
-  if (pageSize !== null && view.size !== pageSize) {
-    const firstIndex = view.size === null ? 0 : (view.page - 1) * view.size;
-    setView({ page: Math.floor(firstIndex / pageSize) + 1, size: pageSize });
+  const searchParams = useSearchParams();
+  // `input` is what the field shows. `term` follows it after a pause (at once when the field is
+  // empty, so Clear never leaves a stale search on screen), and is what the list and the URL use.
+  const urlTerm = searchParams?.get(SEARCH_PARAM) ?? "";
+  const [input, setInput] = useState(urlTerm);
+  const debounced = useDebouncedValue(input, SEARCH_DEBOUNCE_MS).trim();
+  const term = input.trim() === "" ? "" : debounced;
+
+  // Back/Forward or a link with another `q` moves the field. Our own URL writes carry the current
+  // `term`, so they are ignored and typing never fights the URL.
+  const [seenUrlTerm, setSeenUrlTerm] = useState(urlTerm);
+  if (urlTerm !== seenUrlTerm) {
+    setSeenUrlTerm(urlTerm);
+    if (urlTerm !== term) setInput(urlTerm);
   }
 
-  const query = useProducts(view.page, pageSize);
+  const [view, setView] = useState<{ page: number; size: number | null; term: string }>({
+    page: 1,
+    size: null,
+    term,
+  });
+  if (view.term !== term) {
+    setView({ page: 1, size: view.size, term });
+  } else if (pageSize !== null && view.size !== pageSize) {
+    const firstIndex = view.size === null ? 0 : (view.page - 1) * view.size;
+    setView({ page: Math.floor(firstIndex / pageSize) + 1, size: pageSize, term });
+  }
+
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    if (term) url.searchParams.set(SEARCH_PARAM, term);
+    else url.searchParams.delete(SEARCH_PARAM);
+    if (url.href !== window.location.href) window.history.replaceState(null, "", url);
+  }, [term]);
+
+  const query = useProducts(view.page, pageSize, term);
   const { data, error, isError, isFetching, refetch } = query;
 
   if (
@@ -39,7 +71,7 @@ export function ProductsPage() {
     view.page > 1
   ) {
     const lastPage = Math.ceil(data.total / pageSize);
-    if (lastPage < view.page) setView({ page: lastPage, size: pageSize });
+    if (lastPage < view.page) setView({ page: lastPage, size: pageSize, term });
   }
 
   const pageCount = data && pageSize !== null ? Math.ceil(data.total / pageSize) : 0;
@@ -52,23 +84,49 @@ export function ProductsPage() {
     />
   ) : null;
 
+  const stale = query.isPlaceholderData;
+  const emptyCatalog = Boolean(data) && !stale && data?.total === 0 && term === "";
+  const showSearch = (Boolean(data) && !emptyCatalog) || input !== "";
+
   let content;
   if (!data) {
     content = banner ?? (
       <ListSkeleton layout={layout} count={pageSize ?? SKELETON_BEFORE_VIEWPORT} />
     );
-  } else if (data.total === 0) {
+  } else if (emptyCatalog) {
     content = (
       <>
         {banner}
         <EmptyState />
       </>
     );
+  } else if (data.total === 0 && stale) {
+    content = <ListSkeleton layout={layout} count={pageSize ?? SKELETON_BEFORE_VIEWPORT} />;
+  } else if (data.total === 0) {
+    const noResults = (
+      <NoResults
+        term={term}
+        onClear={() => setInput("")}
+        className={layout === "table" ? undefined : "rounded-container"}
+      />
+    );
+    content = (
+      <>
+        {banner && <div className="mb-4">{banner}</div>}
+        {layout === "table" ? (
+          <ProductList items={[]} layout="table" empty={noResults} />
+        ) : (
+          noResults
+        )}
+      </>
+    );
   } else {
     content = (
       <>
         {banner && <div className="mb-4">{banner}</div>}
-        <ProductList items={data.items} layout={layout} />
+        <div aria-busy={stale}>
+          <ProductList items={data.items} layout={layout} />
+        </div>
         <Pagination
           page={view.page}
           pageCount={pageCount}
@@ -81,6 +139,18 @@ export function ProductsPage() {
   return (
     <div className="min-h-screen bg-surface">
       <TopBar />
+      {showSearch && (
+        <div className="sticky top-(--size-topbar) z-10 bg-bg md:static md:bg-transparent">
+          <div className="mx-auto w-full max-w-[1100px] px-4 py-3 md:pt-8 md:pb-0">
+            <SearchBar
+              value={input}
+              onChange={setInput}
+              loading={stale}
+              className="md:w-(--size-search-width)"
+            />
+          </div>
+        </div>
+      )}
       <main className="mx-auto w-full max-w-[1100px] px-4 py-4 md:py-6">{content}</main>
     </div>
   );

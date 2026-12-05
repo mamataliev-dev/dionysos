@@ -43,6 +43,10 @@
   --radius-container: 12px;
   --shadow-overlay: 0 8px 24px 0 rgb(17 24 39 / 0.12);
   --size-tap-min: 48px;
+  /* Header height including its bottom border; the sticky search bar sits right below it. */
+  --size-topbar: 80px;
+  --size-search-width: 480px;
+  --size-empty-min: 480px;
 
   /* The sheet slides up on phones and the dialog fades in on desktop. */
   --animate-sheet-in: sheet-in 200ms ease-out;

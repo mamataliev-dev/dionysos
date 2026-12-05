@@ -20,6 +20,19 @@ describe("listProducts", () => {
     expect(page).toEqual({ items: [{ sku: "A-100", name: "Кружка белая", qty: 24 }], total: 31 });
   });
 
+  it("sends the search term, encoded, and leaves it out when empty", async () => {
+    const fetchMock = vi.fn().mockImplementation(async () => jsonResponse({ items: [], total: 0 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await listProducts({ page: 1, pageSize: 10, search: "кружка" });
+    await listProducts({ page: 1, pageSize: 10, search: "" });
+
+    expect(fetchMock.mock.calls[0]?.[0]).toBe(
+      "/api/products?page=1&pageSize=10&search=%D0%BA%D1%80%D1%83%D0%B6%D0%BA%D0%B0",
+    );
+    expect(fetchMock.mock.calls[1]?.[0]).toBe("/api/products?page=1&pageSize=10");
+  });
+
   it("maps a 503 to the server-down error", async () => {
     vi.stubGlobal(
       "fetch",
