@@ -52,6 +52,7 @@
     ],
     "testRegex": ".*\\.(spec|e2e-spec)\\.ts$",
     "testEnvironment": "node",
+    "maxWorkers": 1,
     "transform": {
       "^.+\\.ts$": [
         "ts-jest",

@@ -1,0 +1,146 @@
+import { ConflictException, NotFoundException } from "@nestjs/common";
+import { createPrismaFake, prismaError } from "../../test/prisma-fake";
+import { ProductsService } from "./products.service";
+
+const setup = () => {
+  const { fake, prisma } = createPrismaFake();
+  return { fake, service: new ProductsService(prisma) };
+};
+
+describe("ProductsService", () => {
+  describe("create", () => {
+    it("creates the product as entered and returns sku, name and qty", async () => {
+      const { fake, service } = setup();
+      fake.product.create.mockResolvedValue({ sku: "a-100", name: "Mug", qty: 0 });
+      await expect(service.create({ sku: "a-100", name: "Mug" })).resolves.toEqual({
+        sku: "a-100",
+        name: "Mug",
+        qty: 0,
+      });
+      expect(fake.product.create).toHaveBeenCalledWith({
+        data: { sku: "a-100", name: "Mug" },
+        select: { sku: true, name: true, qty: true },
+      });
+      expect(fake.product.findFirst).not.toHaveBeenCalled(); // no racy pre-check
+    });
+
+    it("maps a unique violation on the lower(sku) index to 409", async () => {
+      const { fake, service } = setup();
+      fake.product.create.mockRejectedValue(
+        prismaError("P2002", { constraint: { index: "products_sku_lower_key" } }),
+      );
+      await expect(service.create({ sku: "A-100", name: "Mug" })).rejects.toThrow(
+        new ConflictException("A product with SKU A-100 already exists"),
+      );
+    });
+
+    it("lets a unique violation on another index pass through", async () => {
+      const { fake, service } = setup();
+      const error = prismaError("P2002", { constraint: { index: "other" } });
+      fake.product.create.mockRejectedValue(error);
+      await expect(service.create({ sku: "A-100", name: "Mug" })).rejects.toBe(error);
+    });
+  });
+
+  describe("list", () => {
+    const query = (extra: object = {}) => ({ page: 1, pageSize: 20, ...extra });
+
+    it("lists without a filter, sorted by sku then id, with the total", async () => {
+      const { fake, service } = setup();
+      fake.product.findMany.mockResolvedValue([{ sku: "A-1", name: "x", qty: 1 }]);
+      fake.product.count.mockResolvedValue(41);
+      const page = await service.list(query({ page: 3, pageSize: 10 }));
+      expect(page).toEqual({ items: [{ sku: "A-1", name: "x", qty: 1 }], total: 41 });
+      expect(fake.product.findMany).toHaveBeenCalledWith({
+        where: {},
+        select: { sku: true, name: true, qty: true },
+        orderBy: [{ sku: "asc" }, { id: "asc" }],
+        skip: 20,
+        take: 10,
+      });
+      expect(fake.product.count).toHaveBeenCalledWith({ where: {} });
+    });
+
+    it("searches SKU or name case-insensitively and escapes LIKE wildcards", async () => {
+      const { fake, service } = setup();
+      fake.product.findMany.mockResolvedValue([]);
+      fake.product.count.mockResolvedValue(0);
+      await service.list(query({ search: "50%_" }));
+      const where = {
+        OR: [
+          { sku: { contains: "50\\%\\_", mode: "insensitive" } },
+          { name: { contains: "50\\%\\_", mode: "insensitive" } },
+        ],
+      };
+      expect(fake.product.findMany.mock.calls[0][0].where).toEqual(where);
+      expect(fake.product.count).toHaveBeenCalledWith({ where });
+    });
+
+    it("treats an empty search as no filter", async () => {
+      const { fake, service } = setup();
+      fake.product.findMany.mockResolvedValue([]);
+      fake.product.count.mockResolvedValue(0);
+      await service.list(query({ search: "" }));
+      expect(fake.product.findMany.mock.calls[0][0].where).toEqual({});
+    });
+
+    it("reads the page and the count in one repeatable-read transaction", async () => {
+      const { fake, service } = setup();
+      fake.product.findMany.mockResolvedValue([]);
+      fake.product.count.mockResolvedValue(0);
+      await service.list(query());
+      expect(fake.$transaction.mock.calls[0][1]).toEqual({ isolationLevel: "RepeatableRead" });
+    });
+  });
+
+  describe("history", () => {
+    const row = (id: number, createdAt: string) => ({
+      id,
+      productId: 7,
+      type: "SHIP",
+      qty: 2,
+      balanceAfter: 3,
+      reason: null,
+      createdAt: new Date(createdAt),
+    });
+
+    it("returns 404 for an unknown SKU and reads no movements", async () => {
+      const { fake, service } = setup();
+      fake.product.findFirst.mockResolvedValue(null);
+      await expect(service.history("Z-999", { page: 1, pageSize: 20 })).rejects.toThrow(
+        new NotFoundException("Product Z-999 not found"),
+      );
+      expect(fake.stockMovement.findMany).not.toHaveBeenCalled();
+    });
+
+    it("reads newest first for the product, paginated, and maps rows to the API shape", async () => {
+      const { fake, service } = setup();
+      fake.product.findFirst.mockResolvedValue({ id: 7 });
+      fake.stockMovement.findMany.mockResolvedValue([row(9, "2026-12-05T10:00:00.000Z")]);
+      fake.stockMovement.count.mockResolvedValue(11);
+      const page = await service.history("a-100", { page: 2, pageSize: 5 });
+      expect(fake.product.findFirst.mock.calls[0][0].where).toEqual({
+        sku: { equals: "a-100", mode: "insensitive" },
+      });
+      expect(fake.stockMovement.findMany).toHaveBeenCalledWith({
+        where: { productId: 7 },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        skip: 5,
+        take: 5,
+      });
+      expect(page).toEqual({
+        items: [
+          {
+            id: 9,
+            type: "SHIP",
+            qty: 2,
+            balanceAfter: 3,
+            reason: null,
+            createdAt: "2026-12-05T10:00:00.000Z",
+          },
+        ],
+        total: 11,
+      });
+    });
+  });
+});
