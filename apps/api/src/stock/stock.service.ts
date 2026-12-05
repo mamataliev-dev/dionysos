@@ -1,86 +1,82 @@
 import { ConflictException, Injectable, NotFoundException } from "@nestjs/common";
-import { DatabaseService, isPgError } from "../database/database.service";
-import type { Queryable } from "../database/database.service";
+import { MovementType } from "../generated/prisma/client";
+import type { Prisma } from "../generated/prisma/client";
 import type { ProductDto, StockOperationDto } from "../products/dto";
+import { bySku, isValueOutOfRange } from "../products/sku";
+import { PrismaService } from "../prisma/prisma.service";
 
-const NUMERIC_OUT_OF_RANGE = "22003";
+const PRODUCT_SELECT = { id: true, sku: true, name: true, qty: true } as const;
 
-type MovementType = "RECEIVE" | "SHIP";
-
-interface UpdatedRow {
-  id: number;
-  sku: string;
-  name: string;
-  qty: number;
-}
+type Tx = Prisma.TransactionClient;
 
 @Injectable()
 export class StockService {
-  constructor(private readonly db: DatabaseService) {}
+  constructor(private readonly prisma: PrismaService) {}
 
-  async receive(sku: string, dto: StockOperationDto): Promise<ProductDto> {
-    try {
-      return await this.db.transaction(async (tx) => {
-        const { rows } = await tx.query<UpdatedRow>(
-          `UPDATE products SET qty = qty + $2, updated_at = now()
-            WHERE lower(sku) = lower($1) RETURNING id, sku, name, qty`,
-          [sku, dto.qty],
-        );
-        const product = rows[0];
-        if (!product) throw new NotFoundException(`Product ${sku} not found`);
-        await recordMovement(tx, product.id, "RECEIVE", dto, product.qty);
-        return toProduct(product);
-      });
-    } catch (error) {
-      if (isPgError(error, NUMERIC_OUT_OF_RANGE)) {
-        throw new ConflictException("The balance would be too large");
+  receive(sku: string, dto: StockOperationDto): Promise<ProductDto> {
+    return this.prisma.guard(async () => {
+      try {
+        return await this.prisma.$transaction(async (tx) => {
+          const found = await tx.product.findFirst({ where: bySku(sku), select: { id: true } });
+          if (!found) throw new NotFoundException(`Product ${sku} not found`);
+          // The increment runs in the database, so two receipts never lose an update.
+          const product = await tx.product.update({
+            where: { id: found.id },
+            data: { qty: { increment: dto.qty } },
+            select: PRODUCT_SELECT,
+          });
+          await recordMovement(tx, product.id, MovementType.RECEIVE, dto, product.qty);
+          return toProduct(product);
+        });
+      } catch (error) {
+        if (isValueOutOfRange(error)) {
+          throw new ConflictException("The balance would be too large");
+        }
+        throw error;
       }
-      throw error;
-    }
+    });
   }
 
-  async ship(sku: string, dto: StockOperationDto): Promise<ProductDto> {
-    return this.db.transaction(async (tx) => {
-      // The check and the decrement are one statement, so two write-offs at the
-      // same time cannot both pass. CHECK (qty >= 0) is the last line of defense.
-      const { rows } = await tx.query<UpdatedRow>(
-        `UPDATE products SET qty = qty - $2, updated_at = now()
-          WHERE lower(sku) = lower($1) AND qty >= $2 RETURNING id, sku, name, qty`,
-        [sku, dto.qty],
-      );
-      const product = rows[0];
-      if (product) {
-        await recordMovement(tx, product.id, "SHIP", dto, product.qty);
+  ship(sku: string, dto: StockOperationDto): Promise<ProductDto> {
+    return this.prisma.guard(() =>
+      this.prisma.$transaction(async (tx) => {
+        const { count } = await tx.product.updateMany({
+          where: { ...bySku(sku), qty: { gte: dto.qty } },
+          data: { qty: { decrement: dto.qty } },
+        });
+        // After a successful update our row lock makes this read exact. When nothing
+        // was updated there is no lock, so the quantity in the message is a snapshot
+        // and may already be stale.
+        const product = await tx.product.findFirst({
+          where: bySku(sku),
+          select: PRODUCT_SELECT,
+        });
+        if (!product) throw new NotFoundException(`Product ${sku} not found`);
+        if (count === 0) {
+          throw new ConflictException(
+            `Not enough stock: ${product.qty} available, ${dto.qty} requested`,
+          );
+        }
+        await recordMovement(tx, product.id, MovementType.SHIP, dto, product.qty);
         return toProduct(product);
-      }
-      // Nothing was updated: either the SKU is unknown or the stock is too low.
-      const found = await tx.query<{ qty: number }>(
-        "SELECT qty FROM products WHERE lower(sku) = lower($1)",
-        [sku],
-      );
-      if (!found.rows[0]) throw new NotFoundException(`Product ${sku} not found`);
-      throw new ConflictException(
-        `Not enough stock: ${found.rows[0].qty} available, ${dto.qty} requested`,
-      );
-    });
+      }),
+    );
   }
 }
 
 async function recordMovement(
-  tx: Queryable,
+  tx: Tx,
   productId: number,
   type: MovementType,
   dto: StockOperationDto,
   balanceAfter: number,
 ): Promise<void> {
-  await tx.query(
-    `INSERT INTO stock_movements (product_id, type, qty, balance_after, reason)
-     VALUES ($1, $2, $3, $4, $5)`,
-    [productId, type, dto.qty, balanceAfter, dto.reason ?? null],
-  );
+  await tx.stockMovement.create({
+    data: { productId, type, qty: dto.qty, balanceAfter, reason: dto.reason ?? null },
+  });
 }
 
-const toProduct = (row: UpdatedRow): ProductDto => ({
+const toProduct = (row: { sku: string; name: string; qty: number }): ProductDto => ({
   sku: row.sku,
   name: row.name,
   qty: row.qty,
