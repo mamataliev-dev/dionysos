@@ -59,10 +59,24 @@ curl http://127.0.0.1:3000/api/readyz  # readiness: database reachable and table
 
 - All routes live under the `/api` prefix.
 - It reads `DATABASE_URL` and `PORT` like the visit counter, and optionally `NODE_ENV` (`development` prints readable logs, `test` silences them). Startup fails with a clear message if `DATABASE_URL` is missing or invalid. The message never includes the URL.
-- It starts and keeps running while the database is down. `/api/healthz` stays `200`, and `/api/readyz` returns `503` until the database is reachable and the `products` and `stock_movements` tables exist. The tables are created by the migration step added in a later phase, never by the app.
+- It starts and keeps running while the database is down. `/api/healthz` stays `200`, and `/api/readyz` returns `503` until the database is reachable and the `products` and `stock_movements` tables exist. The tables are created by the migration step below, never by the app.
 - Every error response has the shape `{ "statusCode", "error", "message" }`, for example `{ "statusCode": 503, "error": "Service Unavailable", "message": "database unavailable" }`. Unexpected errors return a generic `500` message and are logged, not shown to the client.
 - `SIGTERM` and `SIGINT` shut it down gracefully and close the database pool. It forces an exit after 10 seconds.
 - Logs are JSON, one line per request. `/api/healthz` requests are not logged.
+
+#### Database migrations (Prisma)
+
+```bash
+pnpm --filter @dionysos/api db:migrate    # prisma migrate deploy; safe to run again
+pnpm --filter @dionysos/api db:status     # which migrations are applied
+pnpm --filter @dionysos/api db:generate   # generate the Prisma client (not committed)
+```
+
+- The schema is in `apps/api/prisma/schema.prisma`, the migrations in `apps/api/prisma/migrations/`. The `db:*` commands read `DATABASE_URL` from the environment or the repo's `.env` (the environment wins), and `db:migrate` and `db:status` stop with a clear error if it is missing. `db:migrate` applies only the migrations that are still pending, so a second run changes nothing.
+- Tables: `products` (`sku`, `name`, `qty`, timestamps; `updated_at` defaults to now, but only Prisma refreshes it on update) and `stock_movements` (`product_id`, `type` `RECEIVE` or `SHIP`, `qty`, `balance_after`, optional `reason`, `created_at`).
+- The database enforces the rules as a last line of defense: `qty >= 0`, movement `qty > 0`, the `LETTERS-DIGITS` SKU format, and SKUs unique ignoring letter case (a unique index on `lower(sku)`). These constraints are written by hand in the migration SQL, because `schema.prisma` cannot express them.
+- Never edit a migration that is already committed. Add a new one. To write a migration, use `prisma migrate diff` to get the SQL, add it by hand, and check it with `db:migrate`.
+- The schema tests in `apps/api/test/schema.e2e-spec.ts` run only when `TEST_DATABASE_URL` points to a migrated, throwaway database. Each test empties `products` and `stock_movements` inside a transaction that is rolled back, so existing rows do not affect the result, but do not point it at a database you care about. Without it they are skipped.
 
 ### Backup and restore
 

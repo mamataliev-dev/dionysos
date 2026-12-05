@@ -20,6 +20,8 @@ pnpm legacy:migrate         # create the table; safe to run again
 pnpm legacy:start           # start the server
 pnpm --filter @dionysos/api dev     # NestJS API with watch mode (reads .env)
 pnpm --filter @dionysos/api test    # API tests (Jest, no database needed)
+pnpm --filter @dionysos/api db:migrate   # prisma migrate deploy; safe to run again
+TEST_DATABASE_URL=... pnpm --filter @dionysos/api test   # also runs the schema tests against a migrated database
 ```
 
 The legacy visit counter has no build step and is not linted. The new packages are built, linted and type-checked.
@@ -39,7 +41,8 @@ The tests replace the database with `fakeDb()` in [test/app.test.js](../test/app
 - [apps/api/src/main.ts](../apps/api/src/main.ts) bootstraps the app. Pipe and exception filter are registered in [app.module.ts](../apps/api/src/app.module.ts), and the `/api` prefix in [setup.ts](../apps/api/src/setup.ts), which the e2e tests share.
 - [config/config.ts](../apps/api/src/config/config.ts) validates the environment. Its error messages must not include `DATABASE_URL`.
 - [database/database.service.ts](../apps/api/src/database/database.service.ts) owns the `pg` pool. It connects lazily and handles pool errors, so the app survives a database outage. `REQUIRED_TABLES` lists what `/api/readyz` checks.
-- The tests in `apps/api` fake `DatabaseService`, so they do not verify SQL. Check database changes against a real PostgreSQL instance, as with the legacy code.
+- [apps/api/prisma/](../apps/api/prisma/) holds the Prisma schema and migrations. `schema.prisma` cannot express the CHECK constraints or the unique index on `lower(sku)`, so they are hand-written in the migration SQL. Never edit a committed migration (a hook blocks it) and never run `prisma migrate dev`. Get SQL with `prisma migrate diff`, add the constraints by hand, and apply it with `db:migrate`. The generated client in `src/generated/` is gitignored, so run `db:generate` first.
+- The tests in `apps/api` fake `DatabaseService`, so they do not verify SQL, except `test/schema.e2e-spec.ts`, which runs against a real database when `TEST_DATABASE_URL` is set. Check database changes against a real PostgreSQL instance, as with the legacy code.
 
 ## Behavior to preserve
 
