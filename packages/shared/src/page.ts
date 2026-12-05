@@ -13,3 +13,7 @@ export interface Page<T> {
   items: T[];
   total: number;
 }
+
+/** The zod schema of a `Page<T>` response, for validating `GET` list bodies. */
+export const pageOf = <T extends z.ZodType>(item: T) =>
+  z.object({ items: z.array(item), total: z.number().int().nonnegative() });
