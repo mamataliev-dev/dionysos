@@ -1,3 +1,5 @@
+import { ProductsPage } from "@/components/products/products-page";
+
 export default function Page() {
-  return <main className="p-4 text-body">Stock balance</main>;
+  return <ProductsPage />;
 }
