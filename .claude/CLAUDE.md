@@ -24,6 +24,7 @@ pnpm --filter @dionysos/api db:migrate   # prisma migrate deploy; safe to run ag
 TEST_DATABASE_URL=... pnpm --filter @dionysos/api test   # also runs the schema tests against a migrated database
 pnpm --filter @dionysos/web dev     # Next.js on http://localhost:3001; /api is rewritten to API_URL (default :3000)
 pnpm --filter @dionysos/web test    # Vitest + Testing Library (no API or database needed)
+pnpm --filter @dionysos/web test:e2e   # Playwright at 390x844; needs a migrated database and the API running (API_URL, default :3000)
 ```
 
 The legacy visit counter has no build step and is not linted. The new packages are built, linted and type-checked.
@@ -54,6 +55,7 @@ The tests replace the database with `fakeDb()` in [test/app.test.js](../test/app
 - Accessibility: toasts render inside two live regions that are always in the page (`role="status"` and `role="alert"`, both with an explicit `aria-live`). Radix hides everything outside an open dialog from assistive tech except `aria-live` elements, so an error toast raised from a dialog is still read out. Do not give the toast its own role or add `empty:hidden` to the regions. `ResponsiveDialog` returns focus to its opener, or to `<main>` when the opener is gone or disabled (Write off is disabled at 0 stock). Below `lg` (1024 px) the table's action buttons show only their icon, and the `aria-label` is the name. [a11y.test.tsx](../apps/web/src/app/a11y.test.tsx) runs axe on the page and its dialogs, and [contrast.test.ts](../apps/web/src/app/contrast.test.ts) checks the token pairs from `globals.css` against AA. jsdom cannot check layout or contrast, so check those in a browser.
 - All calls to the API go through [lib/api/client.ts](../apps/web/src/lib/api/client.ts) (`request()`), which only throws `ApiError`. [errors.ts](../apps/web/src/lib/api/errors.ts) maps responses to UI text: 502, 503, 504 and network failures are "Can't reach the server", other 4xx show the server's message, and anything else is generic, so internal details never reach the screen. The browser always calls the relative `/api`, never an absolute API URL.
 - `@dionysos/shared` is compiled to CommonJS in `dist/`. Run `pnpm --filter @dionysos/shared build` before the web build or typecheck, unless you use the root scripts, which already do.
+- Playwright specs are in [e2e/](../apps/web/e2e/), not in `src/`, so Vitest does not pick them up. They need the browser installed once (`pnpm exec playwright install chromium` in `apps/web`). They run against the real API through the web server on port 3001 (an already running dev server is reused, together with its `API_URL`) and never empty tables: each test makes its own SKU (`uniqueSku()`). `e2e/global-setup.ts` stops early if `/api/readyz` is not 200. CI does not run them yet (Phase 9).
 - `/preview` is a temporary page that renders every base component. Remove it when the product screens replace it.
 - ESLint runs from the root config (React hooks and Next rules for `apps/web`). Both plugins are root devDependencies, because the root config must resolve them. `eslint-config-next` is not used: its plugins do not support ESLint 10.
 
