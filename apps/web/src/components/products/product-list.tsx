@@ -2,7 +2,7 @@ import type { Product } from "@dionysos/shared";
 import { useEffect, useState, type ReactNode } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { AlertIcon, MinusIcon, PlusIcon } from "@/components/ui/icons";
+import { AlertIcon, HistoryIcon, MinusIcon, PlusIcon } from "@/components/ui/icons";
 import { cn } from "@/lib/cn";
 import type { StockKind } from "./stock-form-schema";
 
@@ -10,6 +10,9 @@ export type ListLayout = "table" | "cards";
 
 /** Called when Receive or Write off is picked for a product. Without it the list has no actions. */
 export type StockActionHandler = (product: Product, kind: StockKind) => void;
+
+/** Called when History is picked for a product. */
+export type HistoryHandler = (product: Product) => void;
 
 const HIGHLIGHT_MS = 1500;
 
@@ -52,10 +55,12 @@ function Balance({ qty }: { qty: number }) {
 function StockActions({
   product,
   onAction,
+  onHistory,
   layout,
 }: {
   product: Product;
   onAction: StockActionHandler;
+  onHistory?: HistoryHandler;
   layout: ListLayout;
 }) {
   const table = layout === "table";
@@ -82,6 +87,17 @@ function StockActions({
       >
         Write off
       </Button>
+      {onHistory && (
+        <Button
+          variant="link"
+          leadingIcon={<HistoryIcon />}
+          aria-label={`History of ${product.name}`}
+          className={table ? undefined : "px-3"}
+          onClick={() => onHistory(product)}
+        >
+          History
+        </Button>
+      )}
     </>
   );
 }
@@ -90,10 +106,12 @@ function Table({
   items,
   empty,
   onAction,
+  onHistory,
 }: {
   items: Product[];
   empty?: ReactNode;
   onAction?: StockActionHandler;
+  onHistory?: HistoryHandler;
 }) {
   const columns = onAction ? 4 : 3;
   return (
@@ -117,7 +135,7 @@ function Table({
               In stock
             </th>
             {onAction && (
-              <th scope="col" className="w-[300px] px-4 py-3 text-right font-normal">
+              <th scope="col" className="w-[420px] px-4 py-3 text-right font-normal">
                 Actions
               </th>
             )}
@@ -156,7 +174,12 @@ function Table({
                 {onAction && (
                   <td className="px-4 py-3 align-middle">
                     <div className="flex items-center justify-end gap-2">
-                      <StockActions product={product} onAction={onAction} layout="table" />
+                      <StockActions
+                        product={product}
+                        onAction={onAction}
+                        onHistory={onHistory}
+                        layout="table"
+                      />
                     </div>
                   </td>
                 )}
@@ -169,7 +192,15 @@ function Table({
   );
 }
 
-function Cards({ items, onAction }: { items: Product[]; onAction?: StockActionHandler }) {
+function Cards({
+  items,
+  onAction,
+  onHistory,
+}: {
+  items: Product[];
+  onAction?: StockActionHandler;
+  onHistory?: HistoryHandler;
+}) {
   return (
     <ul className="flex flex-col gap-3">
       {items.map((product) => {
@@ -197,8 +228,13 @@ function Cards({ items, onAction }: { items: Product[]; onAction?: StockActionHa
               </div>
             </div>
             {onAction && (
-              <div className="flex gap-3">
-                <StockActions product={product} onAction={onAction} layout="cards" />
+              <div className="flex flex-wrap gap-3">
+                <StockActions
+                  product={product}
+                  onAction={onAction}
+                  onHistory={onHistory}
+                  layout="cards"
+                />
               </div>
             )}
           </li>
@@ -213,15 +249,17 @@ export function ProductList({
   layout,
   empty,
   onAction,
+  onHistory,
 }: {
   items: Product[];
   layout: ListLayout;
   empty?: ReactNode;
   onAction?: StockActionHandler;
+  onHistory?: HistoryHandler;
 }) {
   return layout === "table" ? (
-    <Table items={items} empty={empty} onAction={onAction} />
+    <Table items={items} empty={empty} onAction={onAction} onHistory={onHistory} />
   ) : (
-    <Cards items={items} onAction={onAction} />
+    <Cards items={items} onAction={onAction} onHistory={onHistory} />
   );
 }

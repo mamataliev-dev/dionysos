@@ -14,7 +14,7 @@ export const stockDelta = ({ action, body }: Pick<StockChange, "action" | "body"
 
 /** Sets the balance of one product in every cached list, whichever page or search it is in. */
 function updateBalance(client: QueryClient, sku: string, next: (qty: number) => number) {
-  client.setQueriesData<Page<Product>>({ queryKey: productKeys.all }, (page) =>
+  client.setQueriesData<Page<Product>>({ queryKey: productKeys.lists }, (page) =>
     page
       ? {
           ...page,
@@ -42,11 +42,11 @@ export function useStockMutation() {
     mutationFn: ({ sku, action, body }: StockChange) => changeStock(sku, action, body),
     onMutate: async (change) => {
       // A list fetched before this change would put the old balance back over the guess.
-      await queryClient.cancelQueries({ queryKey: productKeys.all });
+      await queryClient.cancelQueries({ queryKey: productKeys.lists });
       // A stale list may hold less than the write-off. Showing a negative balance is worse than
       // waiting for the server, so the guess is skipped (and so is its rollback).
       const delta = stockDelta(change);
-      const cached = queryClient.getQueriesData<Page<Product>>({ queryKey: productKeys.all });
+      const cached = queryClient.getQueriesData<Page<Product>>({ queryKey: productKeys.lists });
       const applied = !cached.some(([, page]) =>
         page?.items.some((item) => item.sku === change.sku && item.qty + delta < 0),
       );

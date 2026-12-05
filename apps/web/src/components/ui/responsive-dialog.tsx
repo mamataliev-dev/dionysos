@@ -1,7 +1,7 @@
 "use client";
 
 import * as Dialog from "@radix-ui/react-dialog";
-import { useRef, type ReactNode, type RefObject } from "react";
+import { useRef, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { cn } from "@/lib/cn";
 import { CloseIcon } from "./icons";
 
@@ -17,6 +17,7 @@ export function ResponsiveDialog({
   description,
   initialFocusRef,
   actions,
+  wide = false,
   children,
 }: {
   open: boolean;
@@ -28,6 +29,8 @@ export function ResponsiveDialog({
   initialFocusRef?: RefObject<HTMLElement | null>;
   /** Buttons for the footer. Wrap them in <DialogActions>. */
   actions?: ReactNode;
+  /** A 960 px dialog from md up, for tables. The phone sheet is the same either way. */
+  wide?: boolean;
   children?: ReactNode;
 }) {
   // Radix only returns focus to its own <Dialog.Trigger>. This dialog is opened from state by
@@ -57,12 +60,13 @@ export function ResponsiveDialog({
             // The opener can be gone if the list re-rendered while the dialog was open.
             if (target?.isConnected) target.focus();
           }}
+          style={{ "--dialog-width": wide ? "960px" : "480px" } as CSSProperties}
           className={cn(
             // Phone: a bottom sheet.
             "fixed inset-x-0 bottom-0 z-50 flex max-h-[90dvh] flex-col gap-4 overflow-y-auto rounded-t-container bg-bg px-4 pt-2 pb-6 shadow-overlay",
             "data-[state=open]:animate-sheet-in motion-reduce:animate-none",
             // Desktop: a centered dialog.
-            "md:inset-auto md:top-1/2 md:left-1/2 md:w-[480px] md:max-w-[calc(100vw-32px)] md:-translate-x-1/2 md:-translate-y-1/2 md:rounded-container md:px-6 md:pt-4",
+            "md:inset-auto md:top-1/2 md:left-1/2 md:w-(--dialog-width) md:max-w-[calc(100vw-32px)] md:-translate-x-1/2 md:-translate-y-1/2 md:rounded-container md:px-6 md:pt-4",
             "md:data-[state=open]:animate-dialog-in",
           )}
         >

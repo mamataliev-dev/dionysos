@@ -1,7 +1,9 @@
 import {
+  movementSchema,
   pageOf,
   productSchema,
   type CreateProduct,
+  type Movement,
   type Page,
   type Product,
   type StockOperation,
@@ -9,6 +11,7 @@ import {
 import { request } from "./client";
 
 const productPageSchema = pageOf(productSchema);
+const movementPageSchema = pageOf(movementSchema);
 
 export interface ListProductsParams {
   page: number;
@@ -19,8 +22,13 @@ export interface ListProductsParams {
 
 export const productKeys = {
   all: ["products"] as const,
+  /** Every cached `Page<Product>`, whichever page or search. */
+  lists: ["products", "list"] as const,
   list: (page: number, pageSize: number, search = "") =>
     ["products", "list", { page, pageSize, search }] as const,
+  /** Its own root, so the list helpers for stock changes never touch `Page<Movement>`. */
+  history: (sku: string, page: number, pageSize: number) =>
+    ["product-history", sku, { page, pageSize }] as const,
 };
 
 export function createProduct(body: CreateProduct, signal?: AbortSignal): Promise<Product> {
@@ -53,6 +61,18 @@ export function listProducts({
   return request("/products", {
     query: { page, pageSize, search: search || undefined },
     schema: productPageSchema,
+    signal,
+  });
+}
+
+/** One page of a product's movements, newest first (the API sorts them). */
+export function listMovements(
+  sku: string,
+  { page, pageSize, signal }: { page: number; pageSize: number; signal?: AbortSignal },
+): Promise<Page<Movement>> {
+  return request(`/products/${encodeURIComponent(sku)}/history`, {
+    query: { page, pageSize },
+    schema: movementPageSchema,
     signal,
   });
 }

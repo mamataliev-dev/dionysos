@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { jsonResponse } from "@/test-utils";
 import { ApiError } from "./errors";
-import { createProduct, listProducts } from "./products";
+import { createProduct, listMovements, listProducts } from "./products";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -87,5 +87,40 @@ describe("listProducts", () => {
     await expect(listProducts({ page: 1, pageSize: 10 })).rejects.toMatchObject({
       kind: "unexpected",
     });
+  });
+});
+
+describe("listMovements", () => {
+  it("asks for a page of the encoded SKU's history and parses the movements", async () => {
+    const movement = {
+      id: 7,
+      type: "SHIP",
+      qty: 3,
+      balanceAfter: 12,
+      reason: null,
+      createdAt: "2026-12-04T14:32:00.000Z",
+    };
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ items: [movement], total: 1 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const page = await listMovements("A 100", { page: 2, pageSize: 10 });
+
+    expect(fetchMock.mock.calls[0]?.[0]).toBe("/api/products/A%20100/history?page=2&pageSize=10");
+    expect(page).toEqual({ items: [movement], total: 1 });
+  });
+
+  it("rejects a movement of an unknown type", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        jsonResponse({
+          items: [{ id: 1, type: "MOVE", qty: 1, balanceAfter: 1, reason: null, createdAt: "x" }],
+          total: 1,
+        }),
+      ),
+    );
+    await expect(listMovements("A-100", { page: 1, pageSize: 10 })).rejects.toBeInstanceOf(
+      ApiError,
+    );
   });
 });
