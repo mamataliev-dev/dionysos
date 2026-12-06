@@ -67,4 +67,4 @@ This is why the project has hooks and settings:
 - `settings.json` adds `permissions.deny` rules as a second layer.
 - `/smoke` runs the stack under a throwaway project name, so tests never touch my own containers or data.
 
-Now the AI cannot delete or stop anything that is not clearly a test resource.
+These guard rails block the common destructive commands. They match command text, so they lower the risk but do not remove it, and I still review what the AI runs.
