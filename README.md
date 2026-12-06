@@ -35,10 +35,18 @@ pnpm --filter @dionysos/web dev                # web app on http://localhost:300
 
 ### Configuration
 
-| Variable       | Required | Default | Description                  |
-| -------------- | -------- | ------- | ---------------------------- |
-| `DATABASE_URL` | yes      | -       | PostgreSQL connection URL    |
-| `PORT`         | no       | `3000`  | HTTP port the API listens on |
+| Variable               | Used by         | Required | Default                 | Description                                                                                  |
+| ---------------------- | --------------- | -------- | ----------------------- | -------------------------------------------------------------------------------------------- |
+| `DATABASE_URL`         | api             | yes      | -                       | PostgreSQL connection URL (`postgres://` or `postgresql://`). Never shown in error messages. |
+| `PORT`                 | api             | no       | `3000`                  | HTTP port the API listens on (1-65535)                                                       |
+| `NODE_ENV`             | api             | no       | `production`            | `development` prints readable logs, `test` silences them                                     |
+| `ENABLE_DOCS`          | api             | no       | on outside production   | `true` or `false`: serves Swagger UI at `/api/docs` and the OpenAPI JSON at `/api/docs-json` |
+| `API_URL`              | web (build)     | no       | `http://localhost:3000` | Where the dev rewrite sends `/api/*`. Baked in at `next build`                               |
+| `NEXT_PUBLIC_API_BASE` | web (build)     | no       | `/api`                  | Path the browser calls. Inlined at build time                                                |
+| `HTTP_PORT`            | Compose         | no       | `8080`                  | Host port for nginx (bound to `127.0.0.1`)                                                   |
+| `POSTGRES_PASSWORD`    | Compose         | no       | `apppass`               | Database password. Change it outside local testing                                           |
+
+An invalid value stops the API at startup with a clear message. See `.env.example`.
 
 ### Tests
 
@@ -48,7 +56,7 @@ pnpm lint        # ESLint
 pnpm typecheck   # tsc --noEmit in every package
 ```
 
-### New API (`apps/api`, in progress)
+### API (`apps/api`)
 
 The NestJS API. Docker Compose runs it (see above); to run it locally, use the same `.env`:
 
@@ -66,7 +74,7 @@ curl http://127.0.0.1:3000/api/readyz  # readiness: database reachable and table
 - `SIGTERM` and `SIGINT` shut it down gracefully and close the database pool. It forces an exit after 10 seconds.
 - Logs are JSON, one line per request. `/api/healthz` requests are not logged.
 
-#### Endpoints (stock API)
+#### Endpoints
 
 | Method and path                                       | Success                                                                                                                                    | Errors                                                                                                                               |
 | ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
@@ -83,6 +91,20 @@ curl http://127.0.0.1:3000/api/readyz  # readiness: database reachable and table
 - Receive and ship change the balance and record the movement in one transaction. Ship is a single conditional `UPDATE ... WHERE qty >= n`, so concurrent write-offs can never take the balance below 0.
 - The OpenAPI document is served at `/api/docs-json` and a browsable UI at `/api/docs`, but only when docs are enabled. Set `ENABLE_DOCS=true` or `false`; the default is on outside production (`NODE_ENV` defaults to `production`, so they are off unless you set it or the flag).
 - `apps/api/test/stock.e2e-spec.ts` (receive, write-off, write-off below zero, rejected requests, concurrent races, history) and `apps/api/test/products.db.e2e-spec.ts` (create, duplicate SKU, SKU format, list, search, pagination) run the real SQL. Like the schema tests, they run only when `TEST_DATABASE_URL` is set and they empty the two tables, so use a throwaway database. Jest runs them one file at a time. The service unit tests (`apps/api/src/*/*.service.spec.ts`) need no database.
+
+#### Error codes
+
+Every error response is `{ "statusCode", "error", "message" }`.
+
+| Code  | When                                                                                                          |
+| ----- | ------------------------------------------------------------------------------------------------------------- |
+| `400` | Validation failed: bad SKU format, empty name, bad `qty`, `reason` too long, or bad `page`, `pageSize`, `sort`, `dir` or `search` |
+| `404` | Unknown SKU                                                                                                   |
+| `409` | SKU already exists (ignoring case), not enough stock to write off, or the balance would overflow             |
+| `500` | Unexpected error. The message is generic and the details are only logged                                      |
+| `503` | Database unreachable (`database unavailable`), or `/api/readyz` while the database or tables are missing      |
+
+The web app shows `502`, `503`, `504` and network failures as "Can't reach the server", and other `4xx` with the server's message.
 
 #### Database migrations (Prisma)
 
@@ -115,9 +137,9 @@ With `DATABASE_URL` set it uses local `pg_dump`/`psql`. Otherwise it uses the `d
 - Migration is a separate step. The API never creates tables itself.
 - The API shuts down gracefully (exit code 0) on a stop signal.
 
-### New web app (`apps/web`, in progress)
+### Web app (`apps/web`)
 
-The Next.js frontend. So far it has the scaffold, the design tokens from the Figma file, the base components and the typed API client (Phase 6.1). The product screens come in the next sub-phases. Docker Compose runs it behind nginx.
+The Next.js frontend: product table with search, sorting and pagination, receive, write off, add product and history, built mobile-first from the Figma design. Docker Compose runs it behind nginx.
 
 ```bash
 pnpm --filter @dionysos/api start        # the API, on PORT (default 3000)
@@ -151,6 +173,9 @@ apps/web/         Next.js web app, Dockerfile
 packages/shared/  shared validation rules and types
 nginx/            reverse proxy config
 scripts/          backup and restore script
-specs/            requirements and roadmap
-.github/          CI workflow
+tests/hooks/      tests for the Claude Code guard-rail hooks
+.claude/          Claude Code instructions, hooks and the /smoke command
+.github/          CI workflow and Dependabot
+AGENTS.md         guidance for AI coding agents
+AI.md             how AI was used to build this project
 ```
