@@ -144,6 +144,7 @@ The Next.js frontend: product table with search, sorting and pagination, receive
 ```bash
 pnpm --filter @dionysos/api start        # the API, on PORT (default 3000)
 pnpm --filter @dionysos/web dev          # http://localhost:3001
+pnpm --filter @dionysos/shared build     # once on a fresh clone, before the web tests (root `pnpm test` does it)
 pnpm --filter @dionysos/web test         # Vitest, no API or database needed
 pnpm exec playwright install chromium   # once, from apps/web: downloads the browser the e2e tests use
 pnpm --filter @dionysos/web test:e2e      # Playwright at a phone viewport; needs a migrated database and the API running
