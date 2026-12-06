@@ -75,7 +75,6 @@ Before declaring work done, run `pnpm lint`, `pnpm typecheck` and `pnpm test`.
 - Base components live in `src/components/ui/`, each with a Vitest test beside it. Icons are Lucide, re-exported with the Figma names from `icons.ts`.
 - `responsive-dialog.tsx` is a bottom sheet below `md` and a dialog from `md` up. It returns focus itself.
 - All API calls go through `src/lib/api/client.ts` (`request()`), which only throws `ApiError`. `errors.ts` maps responses to UI text. 502, 503, 504 and network failures show "Can't reach the server"; internal details never reach the screen. The browser always calls the relative `/api`, never an absolute API URL.
-- `/preview` is a temporary page that renders every base component. Remove it when the product screens replace it.
 - ESLint runs from the root config. `eslint-config-next` is not used because its plugins do not support ESLint 10.
 
 ## Style and workflow
