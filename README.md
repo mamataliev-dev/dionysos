@@ -140,8 +140,8 @@ pnpm --filter @dionysos/web test:e2e      # Playwright at a phone viewport; need
 - [x] Separate migration step (`prisma migrate deploy`), safe to run repeatedly
 - [x] Dockerfiles for the API and the web app, and a Docker Compose stack: PostgreSQL 18, migrate, api, web, nginx, with health checks
 - [x] Database backup and restore script
-- [x] GitHub Actions CI: lint, type-check, build, tests, image builds, migration (run twice), API checks, database outage and recovery, graceful shutdown, Compose smoke test
-- [x] Dependabot for GitHub Actions and npm
+- [x] GitHub Actions CI: lint, type-check, build, tests, image builds, migration (run twice), API checks, web Playwright e2e tests, database outage and recovery, graceful shutdown, Compose smoke test
+- [x] Dependabot for GitHub Actions and pnpm (root and both apps)
 
 ## Project layout
 

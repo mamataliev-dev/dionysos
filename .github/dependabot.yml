@@ -5,7 +5,10 @@ updates:
     schedule:
       interval: weekly
   - package-ecosystem: npm
-    directory: /
+    directories:
+      - /
+      - /apps/*
+      - /packages/*
     schedule:
       interval: weekly
     groups:

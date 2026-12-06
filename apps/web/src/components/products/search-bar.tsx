@@ -22,7 +22,7 @@ export function SearchBar({
       role="search"
       onSubmit={(event) => event.preventDefault()}
       className={cn(
-        "field-ring flex h-(--size-tap-min) w-full items-center gap-2 rounded-control border border-border-strong bg-bg pl-3",
+        "field-ring flex h-(--size-tap-min) w-full min-w-0 items-center gap-2 rounded-control border border-border-strong bg-bg pl-3",
         className,
       )}
     >
