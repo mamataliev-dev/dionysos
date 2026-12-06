@@ -8,11 +8,11 @@ How AI was used to build this project: the tools, example prompts, and a case wh
 |---|---|---|
 | **Claude Code** (model: Claude Sonnet 5.5) | AI coding agent in the terminal and VS Code. It reads the repo, edits files, and runs commands and tests. | The main tool. It wrote the app, tests, Dockerfile, Compose stack, backup script, CI workflow and docs. |
 | **Docker skills** ([docs.docker.com/ai/skills](https://docs.docker.com/ai/skills/)) | Instruction packs that Claude Code loads for Docker tasks, so it follows Docker best practices. | The main set of skills for the Docker part of the project. See below. |
-| **graphify** | Turns the repo into a knowledge graph (`graphify-out/`) with communities and key nodes. | Gives a quick map of how the app, hooks, tests and CI connect, without reading every file. The current graph has 293 nodes in 17 communities. Run `graphify update .` after code changes. |
+| **graphify** | Turns the repo into a knowledge graph (`graphify-out/`) with communities and key nodes. | Gives a quick map of how the app, hooks, tests and CI connect, without reading every file. The current graph has 1208 nodes in 77 communities. Run `graphify update .` after code changes. |
 | **Claude Code hooks** (`.claude/hooks/`) | Scripts that run before or after the AI's tool calls. | Guard rails: block destructive commands (such as `docker system prune`), block reads and writes of secrets, and lint Compose, Dockerfile, workflow and nginx files after every edit. |
 | **`/smoke` command** (`.claude/commands/smoke.md`) | A custom Claude Code command that tests the Compose stack under a throwaway project name. | Lets the AI check the real stack and clean up after itself without touching development data. |
-| **`/code-review`** | Claude Code review of a diff or a file. | Used on `ci.yml` and on the backup script before merging. |
-| **`/plan`** | Makes the AI write a plan and wait for approval before it writes code. | Used at the start to plan the mock backend from `plan.md`. |
+| **`/code-review`** | Claude Code's built-in skill that reviews the code changes of a diff or a file. | Run after every implemented feature, and on `ci.yml` and the backup script before merging. |
+| **ECC (`/ecc:plan`)** | The ECC harness (Everything Claude Code) with its planning command. It restates the requirements, assesses risks, writes a step-by-step plan and waits for my confirmation before it touches any code. | Used for spec-driven development of the backend and the frontend: each feature is written down in `requirements.md`, planned with `/ecc:plan`, reviewed by me, and then implemented. Also used to plan each roadmap phase (`specs/roadmap.md`), most recently Phase 10. |
 | **Claude Code GitHub workflows** (`.github/workflows/`) | Claude PR assistant and automated PR review on GitHub. | Reviews pull requests. |
 | **`CLAUDE.md`** | Project instructions that the AI reads at the start of every session. | Keeps the AI to the project rules: migration is a separate step, the app survives a database outage, and `DATABASE_URL` is never shown in errors. |
 
@@ -42,11 +42,19 @@ Result: `docker-compose.yml` with nginx, app, migrate and db, health checks and 
 
 Result: the hardened hook and the updated `/smoke` cleanup (commit "harden destructive-command hook and update smoke script").
 
-### 2. Planning with `/plan`
+### 2. Spec-driven development with `/ecc:plan`
 
-> /plan plan.md
+I used spec-driven development to build the backend and the frontend. I did not use the built-in `/plan`; I used `/ecc:plan` from the ECC harness. A feature goes through the same three steps every time.
 
-The AI turned the idea in `plan.md` into requirements, a stack choice (plain Node.js with only `pg` as a dependency), a file list and risks. It then wrote the code. Rule from `plan.md`: no DevOps files in the first step, because the DevOps part comes in later steps.
+**Full flow, with a sample prompt:**
+
+1. **I write the feature in `requirements.md`.** The file holds what I need to implement, in plain words. Sample:
+
+   > Implement GET /products api endpoint with pagination list of products and with tests
+
+2. **ECC makes a plan and I review it.** I run `/ecc:plan`. It restates the requirements, lists the risks and writes a step-by-step plan, then waits. I read the plan, change what I do not agree with, and confirm. Only then does it implement the feature, code and tests.
+
+3. **I review the result with `/code-review`.** After the implementation I run Claude Code's built-in `/code-review` skill on the changes. I fix what it finds before I commit.
 
 ## A mistake the AI made, and the fix
 
