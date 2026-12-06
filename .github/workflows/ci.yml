@@ -17,7 +17,7 @@ concurrency:
 jobs:
   build-and-check:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
 
     services:
       postgres:
@@ -35,7 +35,6 @@ jobs:
           --health-retries 10
 
     env:
-      IMAGE: visit-counter:ci
       DATABASE_URL: postgresql://appuser:ci-password@localhost:5432/appdb
 
     steps:
@@ -75,79 +74,99 @@ jobs:
           TEST_DATABASE_URL: ${{ env.DATABASE_URL }}
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f
 
-      - name: Build image
-        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+      - name: Build the migrate image
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8
         with:
           context: .
+          file: apps/api/Dockerfile
+          target: migrate
           load: true
           push: false
-          tags: ${{ env.IMAGE }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          tags: dionysos-migrate:ci
+          cache-from: type=gha,scope=api
+          cache-to: type=gha,mode=max,scope=api
 
-      - name: Run migration
-        run: docker run --rm --network host -e DATABASE_URL "$IMAGE" node src/migrate.js
+      - name: Build the api image
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8
+        with:
+          context: .
+          file: apps/api/Dockerfile
+          target: api
+          load: true
+          push: false
+          tags: dionysos-api:ci
+          cache-from: type=gha,scope=api
+          cache-to: type=gha,mode=max,scope=api
 
-      - name: Start the application
+      - name: Build the web image
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8
+        with:
+          context: .
+          file: apps/web/Dockerfile
+          load: true
+          push: false
+          tags: dionysos-web:ci
+          cache-from: type=gha,scope=web
+          cache-to: type=gha,mode=max,scope=web
+
+      - name: Check that the images run as a non-root user
         run: |
-          docker run -d --name app --network host \
+          for image in dionysos-migrate:ci dionysos-api:ci dionysos-web:ci; do
+            uid=$(docker run --rm --entrypoint id "$image" -u)
+            echo "$image runs as uid $uid"
+            test "$uid" != 0
+          done
+
+      - name: Run the migration image
+        run: docker run --rm --network host -e DATABASE_URL dionysos-migrate:ci
+
+      - name: Start the api
+        run: |
+          docker run -d --name api --network host \
             -e DATABASE_URL -e PORT=3000 \
-            "$IMAGE"
+            dionysos-api:ci
 
-      - name: Check that the application responds
+      - name: Check that the api responds
         run: |
-          base=http://127.0.0.1:3000
+          base=http://127.0.0.1:3000/api
 
-          # Wait up to 30s for the app, and fail early if the container died.
+          # Wait up to 30s for the api, and fail early if the container died.
           up=false
           for _ in $(seq 1 30); do
-            if [ "$(docker inspect -f '{{.State.Running}}' app)" != true ]; then
-              echo "::error::app container exited during startup"
+            if [ "$(docker inspect -f '{{.State.Running}}' api)" != true ]; then
+              echo "::error::api container exited during startup"
               exit 1
             fi
             if curl -fsS "$base/healthz" >/dev/null 2>&1; then up=true; break; fi
             sleep 1
           done
           if [ "$up" != true ]; then
-            echo "::error::/healthz did not respond within 30s"
+            echo "::error::/api/healthz did not respond within 30s"
             exit 1
           fi
           curl -fsS "$base/readyz"
 
-          # Pull the count out of the page without depending on exact markup.
-          count() {
-            local body n
-            body=$(curl -fsS "$base/?user=ci") || return 1
-            n=$(printf '%s' "$body" | grep -oE '<strong[^>]*>[0-9]+</strong>' | grep -oE '[0-9]+' | head -n1)
-            if [ -z "$n" ]; then
-              echo "could not find a count in response:" >&2
-              printf '%s\n' "$body" >&2
-              return 1
-            fi
-            echo "$n"
-          }
-
-          # A visit must be counted: each request returns one more than the last.
-          first=$(count)
-          second=$(count)
-          echo "first=$first second=$second"
-          test "$second" -eq $((first + 1))
-
-          # An invalid user name is rejected and must not change any counter.
-          status=$(curl -s -o /dev/null -w '%{http_code}' "$base/?user=bad%20name")
-          test "$status" = 400
-          third=$(count)
-          echo "third=$third"
-          test "$third" -eq $((second + 1))
+          # A product can be created, received and shipped; shipping too much is refused.
+          sku="CI-$RANDOM"
+          json='content-type: application/json'
+          post() { curl -s -o /dev/null -w '%{http_code}' -X POST -H "$json" -d "$2" "$base/$1"; }
+          body=$(printf '{"sku":"%s","name":"CI product"}' "$sku")
+          test "$(post products "$body")" = 201
+          test "$(post products "$body")" = 409
+          test "$(post "products/$sku/receive" '{"qty":5}')" = 200
+          test "$(post "products/$sku/ship" '{"qty":6}')" = 409
+          test "$(post "products/$sku/ship" '{"qty":5}')" = 200
+          test "$(post "products/$sku/ship" '{"qty":1}')" = 409
+          test "$(curl -s -o /dev/null -w '%{http_code}' "$base/products/NOPE-1/history")" = 404
 
       - name: Check that migration is safe to run twice
-        run: docker run --rm --network host -e DATABASE_URL "$IMAGE" node src/migrate.js
+        run: docker run --rm --network host -e DATABASE_URL dionysos-migrate:ci
 
       - name: Check behaviour during a database outage
         run: |
-          base=http://127.0.0.1:3000
+          base=http://127.0.0.1:3000/api
           db=$(docker ps -q --filter "ancestor=postgres:18-alpine")
           test -n "$db"
 
@@ -162,9 +181,10 @@ jobs:
             sleep 1
           done
           test "$ready" = 503
-          test "$(docker inspect -f '{{.State.Running}}' app)" = true
+          test "$(curl -s -o /dev/null -w '%{http_code}' "$base/products")" = 503
+          test "$(docker inspect -f '{{.State.Running}}' api)" = true
 
-          # The app keeps running and recovers once the database is back.
+          # The api keeps running and recovers once the database is back.
           docker start "$db"
           ready=000
           for _ in $(seq 1 30); do
@@ -173,17 +193,18 @@ jobs:
             sleep 1
           done
           test "$ready" = 200
+          test "$(curl -s -o /dev/null -w '%{http_code}' "$base/products")" = 200
 
       - name: Check graceful shutdown
         run: |
-          docker stop --time 20 app
-          code=$(docker inspect -f '{{.State.ExitCode}}' app)
+          docker stop --time 20 api
+          code=$(docker inspect -f '{{.State.ExitCode}}' api)
           echo "exit code: $code"
           test "$code" = 0
 
       - name: Smoke-test the Compose stack
         run: .claude/scripts/smoke.sh docker-compose.yml nginx 80 /healthz db
 
-      - name: Show application logs on failure
+      - name: Show api logs on failure
         if: failure()
-        run: docker logs app || true
+        run: docker logs api || true

@@ -17,7 +17,7 @@
 # created readable by the owner only.
 #
 # Backups are gzip-compressed plain SQL. The default file is
-# backups/counters-YYYYMMDD-HHMMSS.sql.gz (the backups/ directory is git-ignored).
+# backups/stock-YYYYMMDD-HHMMSS.sql.gz (the backups/ directory is git-ignored).
 # Restore replaces the existing tables and runs in one transaction, so a failed
 # restore leaves the database unchanged. Pass --yes to skip the confirmation.
 
@@ -49,8 +49,8 @@ run_pg() {
 }
 
 backup() {
-  local file=${1:-$root/backups/counters-$(date +%Y%m%d-%H%M%S).sql.gz}
-  umask 077 # the dump holds every user name
+  local file=${1:-$root/backups/stock-$(date +%Y%m%d-%H%M%S).sql.gz}
+  umask 077 # the dump holds all product and stock data
   mkdir -p "$(dirname "$file")"
 
   # Write to a temp file first so a failed dump never leaves a truncated backup.

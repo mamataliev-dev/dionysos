@@ -4,20 +4,16 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-A visit counter: a deliberately minimal mock backend for DevOps practice. It is plain CommonJS on Node.js 24 or newer, with `pg` as its only runtime dependency. The repo is becoming a pnpm monorepo (`apps/api`, `apps/web`, `packages/shared`) that replaces it; the visit counter stays at the root until it is removed. [README.md](../README.md) documents the configuration, endpoints and runtime behavior that operators rely on, so update it when any of these change.
+Dionysos is a stock balance app: a pnpm monorepo on Node.js 24 or newer with `apps/api` (NestJS, Prisma, PostgreSQL), `apps/web` (Next.js) and `packages/shared`. It runs as a Docker Compose stack: `db` → `migrate` → `api` → `web` → `nginx` (Dockerfiles in `apps/api/` and `apps/web/`, config in `docker-compose.yml` and `nginx/`). [README.md](../README.md) documents the configuration, endpoints and runtime behavior that operators rely on, so update it when any of these change.
 
 ## Commands
 
 ```bash
 pnpm install --frozen-lockfile   # install dependencies
-pnpm test                   # legacy tests plus workspace tests (no database needed)
-pnpm lint                   # ESLint (legacy src/ and test/ are excluded)
+pnpm test                   # workspace tests (no database needed)
+pnpm lint                   # ESLint
 pnpm typecheck              # tsc --noEmit in every package
 pnpm build                  # build every package
-node --test test/app.test.js                       # run one test file
-node --test --test-name-pattern="database outage"  # run tests with matching names
-pnpm legacy:migrate         # create the table; safe to run again
-pnpm legacy:start           # start the server
 pnpm --filter @dionysos/api dev     # NestJS API with watch mode (reads .env)
 pnpm --filter @dionysos/api test    # API tests (Jest, no database needed)
 pnpm --filter @dionysos/api db:migrate   # prisma migrate deploy; safe to run again
@@ -27,17 +23,11 @@ pnpm --filter @dionysos/web test    # Vitest + Testing Library (no API or databa
 pnpm --filter @dionysos/web test:e2e   # Playwright at 390x844; needs a migrated database and the API running (API_URL, default :3000)
 ```
 
-The legacy visit counter has no build step and is not linted. The new packages are built, linted and type-checked.
-
-`pnpm legacy:start` and `pnpm legacy:migrate` load `.env` if it exists, and variables already in the environment take priority. `node src/server.js` does not load `.env`.
+Docker: `docker compose up -d --build` starts the whole stack (nginx on `127.0.0.1:${HTTP_PORT:-8080}`). `.claude/scripts/smoke.sh docker-compose.yml nginx 80 /healthz db` (or `/smoke`) tests it under a throwaway project name. The API image has two targets: `migrate` (runs `prisma migrate deploy`) and `api`; build with `-f apps/api/Dockerfile` and the repo root as context. `scripts/db-backup.sh` backs up and restores the database.
 
 ## Architecture
 
-- [src/server.js](../src/server.js) and [src/migrate.js](../src/migrate.js) are the two entry points. Both read the environment through [src/config.js](../src/config.js) and build the database object with `createDb()`. `server.js` also handles the process lifecycle, including graceful shutdown.
-- [src/app.js](../src/app.js): `createApp(db, { hostname, logger })` returns an `http.Server` that is not yet listening. It does not import `pg` or read the environment. Routes are GET only, and any error thrown by a handler is logged and returned as `503 database unavailable`.
-- [src/db.js](../src/db.js) contains all the SQL, including the schema in `migrate()`.
-
-The tests replace the database with `fakeDb()` in [test/app.test.js](../test/app.test.js). If the methods that `app.js` calls on `db` change, update the fake too. No test runs `db.js`, `server.js` or `migrate.js`, so a passing test run does not verify SQL, startup or shutdown. Check those changes against a real PostgreSQL instance.
+- The app is split into `apps/api` (the `/api` backend), `apps/web` (the UI) and `packages/shared` (validation rules and types). In Compose, nginx sends `/api/*` to the API and everything else to the web app; `/healthz` is the API's `/api/healthz`.
 
 ### apps/api (NestJS, CommonJS)
 
@@ -46,7 +36,7 @@ The tests replace the database with `fakeDb()` in [test/app.test.js](../test/app
 - [database/database.service.ts](../apps/api/src/database/database.service.ts) owns a small `pg` pool used only by the `/readyz` check (`REQUIRED_TABLES` lists what it checks). It connects lazily and handles pool errors, so the app survives a database outage. Services do not use it; they use `PrismaService`.
 - [apps/api/prisma/](../apps/api/prisma/) holds the Prisma schema and migrations. `schema.prisma` cannot express the CHECK constraints or the unique index on `lower(sku)`, so they are hand-written in the migration SQL. Never edit a committed migration (a hook blocks it) and never run `prisma migrate dev`. Get SQL with `prisma migrate diff`, add the constraints by hand, and apply it with `db:migrate`. The generated client in `src/generated/` is gitignored; `pnpm install` generates it (`postinstall`), and `db:generate` regenerates it. Tests run with `NODE_OPTIONS=--experimental-vm-modules` because the Prisma runtime uses a dynamic import.
 - Feature modules: [products/](../apps/api/src/products/) (create, list, history) and [stock/](../apps/api/src/stock/) (receive, ship). They use the Prisma client through [prisma/prisma.service.ts](../apps/api/src/prisma/prisma.service.ts) and **only** the ORM: no raw SQL, no `pg`, no `$queryRaw` in services (see the data access rule in `specs/roadmap.md`). `PrismaService.guard()` turns connection failures (Prisma `P1001`, `P1002`, `P1008`, `P1017`, `P2024`) into `503 database unavailable`; each service wraps its work in `guard()`. Other errors pass through so services can map them (`P2002` unique violation to `409`, `P2020` int overflow to `409`). Ship must stay one conditional `updateMany` (`WHERE qty >= n`). Case-insensitive filters do not escape `%` and `_`, so SKU and search filters go through `bySku()` / `escapeLike()` in [products/sku.ts](../apps/api/src/products/sku.ts). Lists sort by `sku` case-sensitively, because Prisma cannot order by `lower(sku)`. [database/database.service.ts](../apps/api/src/database/database.service.ts) keeps a small `pg` pool only for the `/readyz` table check. DTO rules repeat the ones in `packages/shared`, so change both together. OpenAPI is set up in `setup.ts`. `@nestjs/swagger` must stay on 11.x: 12.x needs Nest 12 and is ESM-only.
-- The tests in `apps/api` fake `PrismaService` (`test/prisma-fake.ts` for the service unit tests in `src/*/*.service.spec.ts`), so they do not verify queries, except `test/schema.e2e-spec.ts`, `test/products.db.e2e-spec.ts` and `test/stock.e2e-spec.ts`, which run against a real database when `TEST_DATABASE_URL` is set (all empty the tables; they share `test/db-helpers.ts`, and Jest runs with `maxWorkers: 1` so they never truncate each other's data). Check database changes against a real PostgreSQL instance, as with the legacy code.
+- The tests in `apps/api` fake `PrismaService` (`test/prisma-fake.ts` for the service unit tests in `src/*/*.service.spec.ts`), so they do not verify queries, except `test/schema.e2e-spec.ts`, `test/products.db.e2e-spec.ts` and `test/stock.e2e-spec.ts`, which run against a real database when `TEST_DATABASE_URL` is set (all empty the tables; they share `test/db-helpers.ts`, and Jest runs with `maxWorkers: 1` so they never truncate each other's data). Check database changes against a real PostgreSQL instance.
 
 ### apps/web (Next.js 16, App Router)
 
@@ -61,7 +51,6 @@ The tests replace the database with `fakeDb()` in [test/app.test.js](../test/app
 
 ## Behavior to preserve
 
-- Migration is a separate deployment step. The app never creates the table itself.
-- The app starts and keeps running during a database outage. `/healthz` never queries the database, while `/readyz` checks that the database is reachable and the table exists.
-- Only `GET /` with a valid user name increments a counter.
+- Migration is a separate deployment step. The app never creates tables itself.
+- The app starts and keeps running during a database outage. `/api/healthz` never queries the database, while `/api/readyz` checks that the database is reachable and the tables exist.
 - Configuration error messages must not include `DATABASE_URL`, because it contains the password.

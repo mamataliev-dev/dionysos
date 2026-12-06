@@ -15,8 +15,6 @@ export default tseslint.config(
       "node_modules/**",
       "graphify-out/**",
       "backups/**",
-      "src/**",
-      "test/**",
     ],
   },
   js.configs.recommended,
