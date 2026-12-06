@@ -1,20 +1,23 @@
-# Visit Counter
+# Dionysos: stock balance app
 
-A deliberately minimal mock backend for DevOps practice. It counts page visits per user in PostgreSQL. This is a test project: the app is small on purpose, and the point is the delivery pipeline around it (containers, CI, backups).
+A stock balance app for warehouse workers. A NestJS API stores products and stock movements in PostgreSQL, and a mobile-first Next.js page lets workers search products, receive and write off stock, add products and see a product's history. The repo also holds the delivery pipeline around it: Docker Compose, nginx, CI and backups.
 
 ## How to launch
 
 ### Option 1: Docker Compose (recommended)
 
-Needs Docker with Compose. Starts nginx, the app, a one-shot migration and PostgreSQL.
+Needs Docker with Compose. Starts PostgreSQL, a one-shot migration (`prisma migrate deploy`), the NestJS API, the Next.js web app and nginx, in that order. Each service waits for the previous one to be healthy (or, for `migrate`, to finish). The images run as a non-root user.
 
 ```bash
 docker compose up -d --build
-curl "http://127.0.0.1:8080/?user=alice"   # counts a visit
-curl http://127.0.0.1:8080/healthz         # liveness, never touches the database
-curl http://127.0.0.1:8080/readyz          # readiness: database reachable and table exists
+open http://127.0.0.1:8080                 # the stock app (nginx sends / to the web app)
+curl http://127.0.0.1:8080/api/products    # nginx sends /api/* to the API
+curl http://127.0.0.1:8080/healthz         # liveness (the API's /api/healthz), never touches the database
+curl http://127.0.0.1:8080/api/readyz      # readiness: database reachable and tables exist
 docker compose down                        # stop (add -v to also delete the database volume)
 ```
+
+Products and movements survive `docker compose restart` and `down` (without `-v`) through the `db-data` volume. The API docs (`/api/docs`) are off in this stack, because the API runs with `NODE_ENV=production`; set `ENABLE_DOCS=true` on the `api` service to turn them on.
 
 Optional variables: `HTTP_PORT` (host port, default `8080`) and `POSTGRES_PASSWORD` (default `apppass`, change it outside local testing).
 
@@ -23,32 +26,31 @@ Optional variables: `HTTP_PORT` (host port, default `8080`) and `POSTGRES_PASSWO
 Needs Node.js 24 or newer, [pnpm](https://pnpm.io) (`corepack enable` installs the pinned version) and a running PostgreSQL.
 
 ```bash
-pnpm install --frozen-lockfile
-cp .env.example .env            # then set DATABASE_URL (and optionally PORT)
-pnpm legacy:migrate             # creates the table; safe to run again
-pnpm legacy:start               # listens on PORT (default 3000)
+pnpm install --frozen-lockfile                 # also generates the Prisma client
+cp .env.example .env                           # then set DATABASE_URL (and optionally PORT)
+pnpm --filter @dionysos/api db:migrate         # applies the migrations; safe to run again
+pnpm --filter @dionysos/api dev                # API on PORT (default 3000), reads .env
+pnpm --filter @dionysos/web dev                # web app on http://localhost:3001
 ```
-
-`pnpm legacy:start` and `pnpm legacy:migrate` read `.env`. Variables already in the environment take priority. `node src/server.js` does not read `.env`.
 
 ### Configuration
 
 | Variable       | Required | Default | Description                  |
 | -------------- | -------- | ------- | ---------------------------- |
 | `DATABASE_URL` | yes      | -       | PostgreSQL connection URL    |
-| `PORT`         | no       | `3000`  | HTTP port the app listens on |
+| `PORT`         | no       | `3000`  | HTTP port the API listens on |
 
 ### Tests
 
 ```bash
-pnpm test        # legacy tests and the workspace tests, no database needed
+pnpm test        # workspace tests, no database needed
 pnpm lint        # ESLint
 pnpm typecheck   # tsc --noEmit in every package
 ```
 
 ### New API (`apps/api`, in progress)
 
-The NestJS API that replaces the visit counter. It is not in Docker Compose yet. Run it locally with the same `.env`:
+The NestJS API. Docker Compose runs it (see above); to run it locally, use the same `.env`:
 
 ```bash
 pnpm --filter @dionysos/api build
@@ -58,7 +60,7 @@ curl http://127.0.0.1:3000/api/readyz  # readiness: database reachable and table
 ```
 
 - All routes live under the `/api` prefix.
-- It reads `DATABASE_URL` and `PORT` like the visit counter, and optionally `NODE_ENV` (`development` prints readable logs, `test` silences them). Startup fails with a clear message if `DATABASE_URL` is missing or invalid. The message never includes the URL.
+- It reads `DATABASE_URL` and `PORT` and optionally `NODE_ENV` (`development` prints readable logs, `test` silences them). Startup fails with a clear message if `DATABASE_URL` is missing or invalid. The message never includes the URL.
 - It starts and keeps running while the database is down. `/api/healthz` stays `200`, and `/api/readyz` returns `503` until the database is reachable and the `products` and `stock_movements` tables exist. The tables are created by the migration step below, never by the app.
 - Every error response has the shape `{ "statusCode", "error", "message" }`, for example `{ "statusCode": 503, "error": "Service Unavailable", "message": "database unavailable" }`. Unexpected errors return a generic `500` message and are logged, not shown to the client.
 - `SIGTERM` and `SIGINT` shut it down gracefully and close the database pool. It forces an exit after 10 seconds.
@@ -99,7 +101,7 @@ pnpm --filter @dionysos/api db:generate   # generate the Prisma client (not comm
 ### Backup and restore
 
 ```bash
-scripts/db-backup.sh backup [FILE]         # gzip-compressed SQL, default: backups/counters-<timestamp>.sql.gz
+scripts/db-backup.sh backup [FILE]         # gzip-compressed SQL, default: backups/stock-<timestamp>.sql.gz
 scripts/db-backup.sh restore FILE [--yes]  # replaces the tables in one transaction
 ```
 
@@ -107,16 +109,15 @@ With `DATABASE_URL` set it uses local `pg_dump`/`psql`. Otherwise it uses the `d
 
 ## Behavior
 
-- `GET /?user=NAME` with a valid name increments that user's counter and shows the count. An invalid name returns `400` and changes nothing.
-- `GET /healthz` always answers without querying the database.
-- `GET /readyz` returns `503` when the database is down or the table is missing.
-- During a database outage the app keeps running and returns `503 database unavailable` on database-backed routes. It recovers on its own when the database comes back.
-- Migration is a separate step. The app never creates the table itself.
-- The app shuts down gracefully (exit code 0) on a stop signal.
+- `GET /api/healthz` always answers without querying the database.
+- `GET /api/readyz` returns `503` when the database is down or a table is missing.
+- During a database outage the API keeps running and returns `503 database unavailable` on database-backed routes. It recovers on its own when the database comes back.
+- Migration is a separate step. The API never creates tables itself.
+- The API shuts down gracefully (exit code 0) on a stop signal.
 
 ### New web app (`apps/web`, in progress)
 
-The Next.js frontend. So far it has the scaffold, the design tokens from the Figma file, the base components and the typed API client (Phase 6.1). The product screens come in the next sub-phases. It is not in Docker Compose yet.
+The Next.js frontend. So far it has the scaffold, the design tokens from the Figma file, the base components and the typed API client (Phase 6.1). The product screens come in the next sub-phases. Docker Compose runs it behind nginx.
 
 ```bash
 pnpm --filter @dionysos/api start        # the API, on PORT (default 3000)
@@ -126,7 +127,7 @@ pnpm exec playwright install chromium   # once, from apps/web: downloads the bro
 pnpm --filter @dionysos/web test:e2e      # Playwright at a phone viewport; needs a migrated database and the API running
 ```
 
-- The browser calls the API on its own origin under `/api`. nginx will route it in production. In development a rewrite in `apps/web/next.config.ts` sends `/api/*` to `API_URL` (default `http://localhost:3000`). Next.js bakes the rewrite into the build, so `API_URL` must be set when running `next build`; changing it at `next start` has no effect. `NEXT_PUBLIC_API_BASE` (default `/api`) changes the path the browser calls and is inlined at build time. Next.js reads `.env` files from `apps/web`, not the repo root, so set these in the environment or in `apps/web/.env.local`.
+- The browser calls the API on its own origin under `/api`. nginx routes it in production. In development a rewrite in `apps/web/next.config.ts` sends `/api/*` to `API_URL` (default `http://localhost:3000`). Next.js bakes the rewrite into the build, so `API_URL` must be set when running `next build`; changing it at `next start` has no effect. `NEXT_PUBLIC_API_BASE` (default `/api`) changes the path the browser calls and is inlined at build time. Next.js reads `.env` files from `apps/web`, not the repo root, so set these in the environment or in `apps/web/.env.local`.
 - The web app listens on port 3001 so it does not clash with the API. `test:e2e` starts its own dev server on that port, or reuses one that is already running (outside CI). The tests and the readiness check call `/api` through that server, so they use the API it was started with; `API_URL` only applies when Playwright starts the server itself.
 - `http://localhost:3001/preview` is a temporary page that shows every base component in its states, to compare with the Figma Components board. Resize across 768 px to see the bottom sheet become a dialog. It is removed or replaced when the product screens land.
 - Theme tokens (color, type, radius, shadow, tap target) are in `apps/web/src/app/globals.css`. The base components are in `apps/web/src/components/ui/`, and the API client and its error mapping are in `apps/web/src/lib/api/`.
@@ -134,26 +135,22 @@ pnpm --filter @dionysos/web test:e2e      # Playwright at a phone viewport; need
 
 ## What's done
 
-- [x] HTTP app on plain Node.js (`pg` is the only dependency), GET routes only
-- [x] A counter per user, stored in a single `counters` table
-- [x] Separate migration command, safe to run repeatedly
-- [x] `/healthz` and `/readyz` endpoints, and graceful shutdown
-- [x] Unit tests with a fake database (`pnpm test`)
-- [x] Dockerfile and a Docker Compose stack: nginx, app, migrate, PostgreSQL 18, with health checks
+- [x] NestJS API with Prisma and PostgreSQL: products, receive, write-off, history, health checks
+- [x] Next.js web app: product table, search, receive and write-off, add product, history
+- [x] Separate migration step (`prisma migrate deploy`), safe to run repeatedly
+- [x] Dockerfiles for the API and the web app, and a Docker Compose stack: PostgreSQL 18, migrate, api, web, nginx, with health checks
 - [x] Database backup and restore script
-- [x] GitHub Actions CI: tests, image build, migration (run twice), HTTP checks, database outage and recovery, graceful shutdown, Compose smoke test
-- [x] Dependabot for GitHub Actions
+- [x] GitHub Actions CI: lint, type-check, build, tests, image builds, migration (run twice), API checks, database outage and recovery, graceful shutdown, Compose smoke test
+- [x] Dependabot for GitHub Actions and npm
 
 ## Project layout
 
 ```
-src/server.js     entry point: server and shutdown
-src/migrate.js    entry point: creates the table
-src/app.js        routes and error handling
-src/db.js         all SQL
-src/config.js     environment configuration
-test/             unit tests
+apps/api/         NestJS API, Prisma schema and migrations, Dockerfile
+apps/web/         Next.js web app, Dockerfile
+packages/shared/  shared validation rules and types
 nginx/            reverse proxy config
 scripts/          backup and restore script
+specs/            requirements and roadmap
 .github/          CI workflow
 ```

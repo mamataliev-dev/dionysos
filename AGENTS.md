@@ -6,21 +6,18 @@ Guidance for AI coding agents working in this repository. Human-oriented docs li
 
 Dionysos is a stock balance app, built as a pnpm monorepo on Node.js 24 or newer:
 
-| Path              | What it is                                                             |
-| ----------------- | ---------------------------------------------------------------------- |
-| `apps/api`        | NestJS API (CommonJS), Prisma ORM, PostgreSQL                          |
-| `apps/web`        | Next.js 16 (App Router), Tailwind v4, Vitest + Testing Library         |
-| `packages/shared` | Shared DTO rules and types, compiled to CommonJS in `dist/`            |
-| `src/`, `test/`   | Legacy visit counter (plain CommonJS, `pg` only). To be removed later. |
-
-The legacy visit counter is a minimal mock backend for DevOps practice. Leave it alone unless the task is about it.
+| Path              | What it is                                                     |
+| ----------------- | -------------------------------------------------------------- |
+| `apps/api`        | NestJS API (CommonJS), Prisma ORM, PostgreSQL                  |
+| `apps/web`        | Next.js 16 (App Router), Tailwind v4, Vitest + Testing Library |
+| `packages/shared` | Shared DTO rules and types, compiled to CommonJS in `dist/`    |
 
 ## Commands
 
 ```bash
 pnpm install --frozen-lockfile        # install (also generates the Prisma client)
-pnpm test                             # legacy + workspace tests (no database needed)
-pnpm lint                             # ESLint (legacy src/ and test/ are excluded)
+pnpm test                             # workspace tests (no database needed)
+pnpm lint                             # ESLint
 pnpm typecheck                        # builds shared, then tsc --noEmit everywhere
 pnpm build                            # build every package
 pnpm format:check                     # Prettier check (use `pnpm format` to fix)
@@ -32,14 +29,14 @@ TEST_DATABASE_URL=... pnpm --filter @dionysos/api test   # also runs DB-backed t
 pnpm --filter @dionysos/web dev            # http://localhost:3001, /api rewritten to API_URL
 pnpm --filter @dionysos/web test           # Vitest
 
-pnpm legacy:migrate / pnpm legacy:start    # legacy visit counter
+docker compose up -d --build               # the whole stack behind nginx on :8080
 ```
 
 Before declaring work done, run `pnpm lint`, `pnpm typecheck` and `pnpm test`.
 
 ## Verification caveats
 
-- Most tests use fakes (`fakeDb()` for legacy, a fake `PrismaService` in the API). A green run does **not** verify SQL, queries, startup or shutdown.
+- Most tests use fakes (a fake `PrismaService` in the API). A green run does **not** verify SQL, queries, startup or shutdown.
 - Check database changes against a real PostgreSQL instance. Set `TEST_DATABASE_URL` to also run `schema.e2e-spec.ts`, `products.db.e2e-spec.ts` and `stock.e2e-spec.ts`. They empty the tables they use.
 - API tests run with `NODE_OPTIONS=--experimental-vm-modules` (the Prisma runtime uses dynamic import). The package scripts already set it.
 
@@ -81,16 +78,9 @@ Before declaring work done, run `pnpm lint`, `pnpm typecheck` and `pnpm test`.
 - `/preview` is a temporary page that renders every base component. Remove it when the product screens replace it.
 - ESLint runs from the root config. `eslint-config-next` is not used because its plugins do not support ESLint 10.
 
-## Legacy visit counter (src/, test/)
-
-- `server.js` and `migrate.js` are the entry points. Both read config via `config.js` and build the database with `createDb()`. `app.js` (`createApp(db, { hostname, logger })`) must not import `pg` or read the environment. All SQL lives in `db.js`.
-- If the methods `app.js` calls on `db` change, update `fakeDb()` in `test/app.test.js` too.
-- Preserve: the app starts and keeps running during a database outage; `/healthz` never queries the database; `/readyz` checks the database and the table; only `GET /` with a valid user name increments a counter; handler errors return `503 database unavailable`.
-- `pnpm legacy:*` scripts load `.env`; `node src/server.js` does not.
-
 ## Style and workflow
 
-- TypeScript in the new packages; the legacy code is plain CommonJS and is not linted.
+- TypeScript everywhere.
 - Run Prettier (`pnpm format`) on files you touch.
 - Keep changes small and focused. Commit messages follow Conventional Commits (`feat:`, `fix:`, `test:`, `refactor:`, `ci:`).
 - Claude Code users: [.claude/CLAUDE.md](.claude/CLAUDE.md) holds the same guidance for that tool. Keep the two consistent when either changes.

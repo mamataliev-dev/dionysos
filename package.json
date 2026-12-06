@@ -10,18 +10,12 @@
   "scripts": {
     "dev": "pnpm -r --parallel dev",
     "build": "pnpm -r build",
-    "test": "pnpm legacy:test && pnpm -r test",
+    "test": "pnpm -r test",
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "typecheck": "pnpm --filter @dionysos/shared build && pnpm -r typecheck",
-    "legacy:start": "node --env-file-if-exists=.env src/server.js",
-    "legacy:migrate": "node --env-file-if-exists=.env src/migrate.js",
-    "legacy:test": "node --test \"test/**/*.test.js\"",
     "prepare": "husky || true"
-  },
-  "dependencies": {
-    "pg": "^8.23.1"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

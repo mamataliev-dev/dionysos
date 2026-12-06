@@ -25,7 +25,7 @@ From the project root:
 .claude/scripts/smoke.sh <compose-file> <nginx-service> <nginx-container-port> <health-path> <postgres-service>
 ```
 
-Use a Bash timeout of 600000 ms. The script uses the project name `smoke-$RANDOM`, runs `up --build --wait`, checks the health endpoint and `pg_isready`, and always runs `down --volumes`. Cleanup also removes that run's volumes and the images built for it.
+Use a Bash timeout of 600000 ms. The script uses the project name `smoke-$RANDOM`, runs `up --build --wait`, checks the health endpoint, `/api/readyz` and `/` through nginx, and `pg_isready`, and always runs `down --volumes`. Cleanup also removes that run's volumes and the images built for it.
 
 ## 3. Report
 

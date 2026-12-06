@@ -18,6 +18,9 @@ const TIMEOUT_MS = 3000;
 /** Prisma error codes that mean the database cannot be reached (or answered too slowly). */
 const UNAVAILABLE_CODES = new Set(["P1001", "P1002", "P1008", "P1017", "P2024"]);
 
+/** Node socket error codes such as ECONNREFUSED or ETIMEDOUT. */
+const SOCKET_CODE = /^E[A-Z]+$/;
+
 /** PostgreSQL class 08 (connection), 53 (resources) and 57P (shutdown) SQLSTATEs. */
 const UNAVAILABLE_SQLSTATE = /^(08|53|57P)/;
 
@@ -53,6 +56,10 @@ export function isUnavailable(error: unknown): boolean {
   const { code, message } = error as { code?: unknown; message?: unknown };
   if (error instanceof Prisma.PrismaClientKnownRequestError) {
     if (UNAVAILABLE_CODES.has(error.code)) return true;
+    // A dual-stack host (localhost -> ::1 and 127.0.0.1) fails with an
+    // AggregateError, which the adapter passes on with the socket code
+    // (ECONNREFUSED, ...) as the Prisma code.
+    if (SOCKET_CODE.test(error.code)) return true;
     const { originalCode, kind } = adapterCause(error);
     return (
       (typeof originalCode === "string" && UNAVAILABLE_SQLSTATE.test(originalCode)) ||
@@ -60,7 +67,7 @@ export function isUnavailable(error: unknown): boolean {
     );
   }
   return (
-    (typeof code === "string" && (UNAVAILABLE_SQLSTATE.test(code) || /^E[A-Z]+$/.test(code))) ||
+    (typeof code === "string" && (UNAVAILABLE_SQLSTATE.test(code) || SOCKET_CODE.test(code))) ||
     (typeof message === "string" && POOL_ERROR_MESSAGE.test(message))
   );
 }

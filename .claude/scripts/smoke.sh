@@ -49,8 +49,8 @@ unset config
 [ -z "$shared" ] || refuse "volumes shared across projects: $(printf '%s' "$shared" | tr '\n' ' '). The smoke run could change real data."
 [ -z "$fixed" ] || refuse "services with a fixed container_name would collide with a running stack: $(printf '%s' "$fixed" | tr '\n' ' ')."
 
-UP=SKIP HEALTH=SKIP PG=SKIP DOWN=SKIP
-UP_NOTE="" HEALTH_NOTE="" PG_NOTE="" DOWN_NOTE=""
+UP=SKIP HEALTH=SKIP READY=SKIP PAGE=SKIP PG=SKIP DOWN=SKIP
+UP_NOTE="" HEALTH_NOTE="" READY_NOTE="" PAGE_NOTE="" PG_NOTE="" DOWN_NOTE=""
 LOG=$(mktemp "${TMPDIR:-/tmp}/smoke.XXXXXX") || refuse "could not create a temporary file."
 
 # A signal can fire the traps while a command's output is redirected to the log,
@@ -75,6 +75,8 @@ finish() {
   printf '| Check | Result | Detail |\n|---|---|---|\n'
   printf '| compose up --build --wait | %s | %s |\n' "$UP" "$UP_NOTE"
   printf '| GET %s via %s | %s | %s |\n' "$HEALTH_PATH" "$WEB" "$HEALTH" "$HEALTH_NOTE"
+  printf '| GET /api/readyz via %s | %s | %s |\n' "$WEB" "$READY" "$READY_NOTE"
+  printf '| GET / via %s | %s | %s |\n' "$WEB" "$PAGE" "$PAGE_NOTE"
   printf '| pg_isready in %s | %s | %s |\n' "$DB" "$PG" "$PG_NOTE"
   printf '| compose down (volumes removed) | %s | %s |\n' "$DOWN" "$DOWN_NOTE"
 
@@ -83,7 +85,7 @@ finish() {
     printf '\nVolumes left behind (remove each with "docker volume rm NAME"):\n%s\n' "$volumes"
   fi
 
-  if [ "$UP $HEALTH $PG $DOWN" = "PASS PASS PASS PASS" ]; then exit 0; fi
+  if [ "$UP $HEALTH $READY $PAGE $PG $DOWN" = "PASS PASS PASS PASS PASS PASS" ]; then exit 0; fi
   exit 1
 }
 trap finish EXIT
@@ -105,16 +107,28 @@ fi
 address=$(compose port "$WEB" "$WEB_PORT" 2>/dev/null | head -n 1)
 port=${address##*:}
 case "${address%:*}" in
-  0.0.0.0 | 127.0.0.1 | "[::]" | "[::1]" | ::)
-    code=$(curl --noproxy '*' -s -o /dev/null -w '%{http_code}' --max-time 10 "http://127.0.0.1:$port$HEALTH_PATH")
-    case "$code" in
-      2??) HEALTH=PASS ;;
-      *) HEALTH=FAIL ;;
-    esac
-    HEALTH_NOTE="HTTP $code"
-    ;;
-  *) HEALTH=FAIL HEALTH_NOTE="no locally published port for $WEB:$WEB_PORT" ;;
+  0.0.0.0 | 127.0.0.1 | "[::]" | "[::1]" | ::) local_port=$port ;;
+  *) local_port="" ;;
 esac
+
+# check_path NAME PATH: GET the path through nginx; sets NAME to PASS or FAIL and NAME_NOTE.
+# /api/readyz fails unless the API, its database and the tables are ready (so it catches a broken
+# migrate or api service); "/" fails unless the web service answers through nginx.
+check_path() {
+  local name=$1 path=$2 code result=FAIL
+  if [ -z "$local_port" ]; then
+    printf -v "$name" FAIL
+    printf -v "${name}_NOTE" 'no locally published port for %s:%s' "$WEB" "$WEB_PORT"
+    return
+  fi
+  code=$(curl --noproxy '*' -s -o /dev/null -w '%{http_code}' --max-time 10 "http://127.0.0.1:$local_port$path")
+  case "$code" in 2??) result=PASS ;; esac
+  printf -v "$name" '%s' "$result"
+  printf -v "${name}_NOTE" 'HTTP %s' "$code"
+}
+check_path HEALTH "$HEALTH_PATH"
+check_path READY /api/readyz
+check_path PAGE /
 
 if compose exec -T "$DB" pg_isready >"$LOG" 2>&1; then PG=PASS; else PG=FAIL; fi
 

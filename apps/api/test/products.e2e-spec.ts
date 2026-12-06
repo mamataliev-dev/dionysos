@@ -379,6 +379,13 @@ describe("isUnavailable", () => {
     },
   );
 
+  it.each(["ECONNREFUSED", "ETIMEDOUT", "ECONNRESET"])(
+    "treats the socket code %s (dual-stack localhost) as an outage",
+    (code) => {
+      expect(isUnavailable(prismaError(code))).toBe(true);
+    },
+  );
+
   it("does not treat constraint errors or the app's own errors as an outage", () => {
     expect(isUnavailable(prismaError("P2002"))).toBe(false);
     expect(isUnavailable(prismaError("P2010", { kind: "DatabaseNotReachable" }))).toBe(true);
