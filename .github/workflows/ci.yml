@@ -75,6 +75,9 @@ jobs:
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f
+        with:
+          # The runner is discarded after the job, so don't spend time removing the builder.
+          cleanup: false
 
       - name: Build the migrate image
         uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8
@@ -85,8 +88,9 @@ jobs:
           load: true
           push: false
           tags: dionysos-migrate:ci
-          cache-from: type=gha,scope=api
-          cache-to: type=gha,mode=max,scope=api
+          cache-from: type=gha,scope=migrate
+          # Export only on main: a PR's cache is slow to write and no other branch can read it.
+          cache-to: ${{ github.ref == 'refs/heads/main' && 'type=gha,mode=max,scope=migrate' || '' }}
 
       - name: Build the api image
         uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8
@@ -98,7 +102,7 @@ jobs:
           push: false
           tags: dionysos-api:ci
           cache-from: type=gha,scope=api
-          cache-to: type=gha,mode=max,scope=api
+          cache-to: ${{ github.ref == 'refs/heads/main' && 'type=gha,mode=max,scope=api' || '' }}
 
       - name: Build the web image
         uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8
@@ -109,7 +113,7 @@ jobs:
           push: false
           tags: dionysos-web:ci
           cache-from: type=gha,scope=web
-          cache-to: type=gha,mode=max,scope=web
+          cache-to: ${{ github.ref == 'refs/heads/main' && 'type=gha,mode=max,scope=web' || '' }}
 
       - name: Check that the images run as a non-root user
         run: |
