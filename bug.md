@@ -1,0 +1,3 @@
+F1 (minor): pnpm test fails on a fresh clone. 13 web test files fail with "can't resolve @dionysos/shared" until shared is built. The README says plain pnpm test needs no setup, and CI only passes because it runs build first. Either run pnpm --filter @dionysos/shared build in the test script (as typecheck already does) or note it in the README.
+
+F2 (optimisation): the production API image is bigger than it needs to be. Its 398 MB of node_modules includes Prisma Studio, the Prisma CLI, TypeScript and pglite, roughly 140 MB or more of tooling the running API never uses. The migrate image is 1.2 GB because it reuses the full build stage.
