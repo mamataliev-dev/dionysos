@@ -28,6 +28,8 @@ Products and movements survive `docker compose restart` and `down` (without `-v`
 
 Optional variables: `HTTP_PORT` (host port, default `8080`), `API_LOG_LEVEL` (API log level, default `info`) and `POSTGRES_PASSWORD` (default `apppass`, change it outside local testing).
 
+Use only letters, digits, `-`, `.`, `_` and `~` in `POSTGRES_PASSWORD`. Compose puts it into the database URL without encoding it, so characters such as `@`, `#` or `/` make `migrate` fail, and its error message can show part of the password.
+
 ### Option 2: Run locally with Node.js
 
 Needs Node.js 24 or newer, [pnpm](https://pnpm.io) and a running PostgreSQL.
@@ -76,7 +78,7 @@ The web `dev` command builds `packages/shared` first. If you change that package
 | `API_URL`              | web (build)     | no       | `http://localhost:3000` | Where the dev rewrite sends `/api/*`. Baked in at `next build`                               |
 | `NEXT_PUBLIC_API_BASE` | web (build)     | no       | `/api`                  | Path the browser calls. Inlined at build time                                                |
 | `HTTP_PORT`            | Compose         | no       | `8080`                  | Host port for nginx (bound to `127.0.0.1`)                                                   |
-| `POSTGRES_PASSWORD`    | Compose         | no       | `apppass`               | Database password. Change it outside local testing                                           |
+| `POSTGRES_PASSWORD`    | Compose         | no       | `apppass`               | Database password (letters, digits, `-._~`). Change it outside local testing                 |
 
 An invalid value stops the API at startup with a clear message. See `.env.example`.
 
@@ -86,6 +88,22 @@ An invalid value stops the API at startup with a clear message. See `.env.exampl
 pnpm test        # workspace tests, no database needed
 pnpm lint        # ESLint
 pnpm typecheck   # tsc --noEmit in every package
+```
+
+Without a database, `pnpm test` skips the API tests that run real queries (receive, write-off, write-off below zero and others). To run them too, start a throwaway PostgreSQL, because **they empty the tables**:
+
+```bash
+docker run -d --name test-dionysos-pg \
+  -e POSTGRES_USER=appuser -e POSTGRES_PASSWORD=apppass -e POSTGRES_DB=appdb \
+  -p 127.0.0.1:55432:5432 postgres:18-alpine
+docker exec test-dionysos-pg pg_isready -h 127.0.0.1 -U appuser -d appdb   # repeat until it says "accepting connections"
+
+export TEST_DATABASE_URL=postgresql://appuser:apppass@127.0.0.1:55432/appdb
+DATABASE_URL=$TEST_DATABASE_URL pnpm --filter @dionysos/api db:migrate
+pnpm --filter @dionysos/api test
+
+unset TEST_DATABASE_URL
+docker rm -f -v test-dionysos-pg
 ```
 
 ### API (`apps/api`)
