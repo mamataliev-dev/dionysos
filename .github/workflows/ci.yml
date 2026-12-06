@@ -227,7 +227,7 @@ jobs:
           test "$code" = 0
 
       - name: Smoke-test the Compose stack
-        run: .claude/scripts/smoke.sh docker-compose.yml nginx 80 /healthz db
+        run: .claude/scripts/smoke.sh docker-compose.yml nginx 8080 /healthz db
 
       - name: Show api logs on failure
         if: failure()

@@ -4,9 +4,16 @@ A stock balance app for warehouse workers. A NestJS API stores products and stoc
 
 ## How to launch
 
+Get the code first. All commands below run from the repository root.
+
+```bash
+git clone https://github.com/mamataliev-dev/dionysos.git
+cd dionysos
+```
+
 ### Option 1: Docker Compose (recommended)
 
-Needs Docker with Compose. Starts PostgreSQL, a one-shot migration (`prisma migrate deploy`), the NestJS API, the Next.js web app and nginx, in that order. Each service waits for the previous one to be healthy (or, for `migrate`, to finish). The images run as a non-root user.
+Needs Docker with Compose. Starts PostgreSQL, a one-shot migration (`prisma migrate deploy`), the NestJS API, the Next.js web app and nginx, in that order. Each service waits for the previous one to be healthy (or, for `migrate`, to finish). The API, web, migrate and nginx containers run as a non-root user, and the PostgreSQL server runs as `postgres`. nginx uses the `nginxinc/nginx-unprivileged` image and listens on port 8080 inside its container.
 
 ```bash
 docker compose up -d --build
@@ -23,15 +30,39 @@ Optional variables: `HTTP_PORT` (host port, default `8080`), `API_LOG_LEVEL` (AP
 
 ### Option 2: Run locally with Node.js
 
-Needs Node.js 24 or newer, [pnpm](https://pnpm.io) (`corepack enable` installs the pinned version) and a running PostgreSQL.
+Needs Node.js 24 or newer, [pnpm](https://pnpm.io) and a running PostgreSQL.
+
+For pnpm, `corepack enable` installs the pinned version. Some Node.js versions (25 and newer) ship without corepack; there, run `npm install -g pnpm@10.31.0`.
+
+If you have no PostgreSQL, start one with Docker (the database of the Compose stack is not published to the host):
+
+```bash
+docker run -d --name dionysos-pg \
+  -e POSTGRES_USER=appuser -e POSTGRES_PASSWORD=apppass -e POSTGRES_DB=appdb \
+  -p 127.0.0.1:5432:5432 postgres:18-alpine
+docker exec dionysos-pg pg_isready -h 127.0.0.1 -U appuser -d appdb   # repeat until it says "accepting connections"
+```
+
+Its connection URL, for `.env`:
+
+```
+DATABASE_URL=postgresql://appuser:apppass@127.0.0.1:5432/appdb
+```
+
+If port 5432 is taken, change the first `5432` in `-p` and the port in the URL.
+
+Then:
 
 ```bash
 pnpm install --frozen-lockfile                 # also generates the Prisma client
 cp .env.example .env                           # then set DATABASE_URL (and optionally PORT)
 pnpm --filter @dionysos/api db:migrate         # applies the migrations; safe to run again
-pnpm --filter @dionysos/api dev                # API on PORT (default 3000), reads .env
-pnpm --filter @dionysos/web dev                # web app on http://localhost:3001
+pnpm --filter @dionysos/api dev                # API on PORT (default 3000), reads .env; keeps running
+# in a second terminal:
+pnpm --filter @dionysos/web dev                # web app on http://localhost:3001; keeps running
 ```
+
+The web `dev` command builds `packages/shared` first. If you change that package, restart the command.
 
 ### Configuration
 
@@ -89,12 +120,13 @@ curl http://127.0.0.1:3000/api/readyz  # readiness: database reachable and table
 
 | Method and path                                       | Success                                                                                                                                    | Errors                                                                                                                               |
 | ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `POST /api/products` `{ sku, name, qty? }`            | `201` with `{ sku, name, qty, createdAt, updatedAt }`; `qty` (default 0) above 0 is recorded as a `RECEIVE` movement, reason "Initial stock"                                                                                   | `400` invalid SKU (`LETTERS-DIGITS`, 3-20 characters) or empty name, or `qty` not an integer from 0 to 2147483647; `409` SKU exists, ignoring letter case                          |
+| `POST /api/products` `{ sku, name, qty? }`            | `201` with `{ sku, name, qty, createdAt, updatedAt }`; `qty` (default 0) above 0 is recorded as a `RECEIVE` movement, reason "Initial stock"                                                                                   | `400` invalid SKU (`LETTERS-DIGITS`, 3-20 characters) an empty name or one over 200 characters, or `qty` not an integer from 0 to 2147483647; `409` SKU exists, ignoring letter case                          |
 | `GET /api/products?search=&sort=&dir=&page=&pageSize=` | `200` with `{ items: [{ sku, name, qty, createdAt, updatedAt }], total }`, sorted by SKU by default (case-sensitive, in the database collation order; see `sort` and `dir` below) | `400` `page` < 1 or > 1000000, `pageSize` < 1 or > 100, `search` over 100 characters                                                 |
 | `POST /api/products/{sku}/receive` `{ qty, reason? }` | `200` with the product and its new balance                                                                                                 | `400` `qty` not a positive integer (max 2147483647) or `reason` over 255 characters; `404` unknown SKU; `409` balance would overflow |
 | `POST /api/products/{sku}/ship` `{ qty, reason? }`    | `200` with the product and its new balance                                                                                                 | `400` as above; `404` unknown SKU; `409` not enough stock (the message states the available quantity)                                |
 | `GET /api/products/{sku}/history?page=&pageSize=`     | `200` with `{ items: [{ id, type, qty, balanceAfter, reason, createdAt }], total }`, newest first                                          | `404` unknown SKU                                                                                                                    |
 
+- A NUL character in `name`, `reason`, `search` or the `{sku}` in the path answers `400`, because PostgreSQL cannot store it.
 - Every database-backed route returns `503` with `database unavailable` while the database is unreachable.
 - `sort` (`sku`, `name`, `createdAt`, `updatedAt` or `qty`, default `sku`) and `dir` (`asc` or `desc`, default `asc`) order the list. Rows with equal values keep a stable order, so pages never repeat or skip a row. SKU and name sort case-sensitively, following the database collation. Any other value answers `400`.
 - `search` matches the SKU or the name anywhere in it, ignoring letter case. `%` and `_` in the search text are matched literally. A blank `search` is ignored. `pageSize` defaults to 20, `page` to 1. `items` and `total` come from one query, so they agree.
@@ -109,7 +141,7 @@ Every error response is `{ "statusCode", "error", "message" }`.
 
 | Code  | When                                                                                                          |
 | ----- | ------------------------------------------------------------------------------------------------------------- |
-| `400` | Validation failed: bad SKU format, empty name, bad `qty`, `reason` too long, or bad `page`, `pageSize`, `sort`, `dir` or `search` |
+| `400` | Validation failed: bad SKU format, name empty or too long, bad `qty`, `reason` too long, a NUL character, or bad `page`, `pageSize`, `sort`, `dir` or `search` |
 | `404` | Unknown SKU                                                                                                   |
 | `409` | SKU already exists (ignoring case), not enough stock to write off, or the balance would overflow             |
 | `500` | Unexpected error. The message is generic and the details are only logged                                      |

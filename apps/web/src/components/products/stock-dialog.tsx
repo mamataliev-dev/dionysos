@@ -125,7 +125,7 @@ export function StockDialog({
       }
     >
       <div className="flex flex-col gap-1">
-        <p className="text-body font-semibold break-words text-text">{name}</p>
+        <p className="line-clamp-2 text-body font-semibold break-words text-text">{name}</p>
         <p className="text-small text-text-muted">
           <span className="font-mono text-sku">{sku}</span>
           <span className="ml-2">In stock: {limit}</span>

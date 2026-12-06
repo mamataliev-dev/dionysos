@@ -396,6 +396,7 @@ describe("ProductsPage", () => {
       await userEvent.type(screen.getByRole("searchbox"), "x");
       await waitFor(() => expect(form.querySelector(".animate-spin")).not.toBeNull());
 
+      await waitFor(() => expect(release).toBeDefined());
       release?.();
       await waitFor(() => expect(form.querySelector(".animate-spin")).toBeNull());
     });

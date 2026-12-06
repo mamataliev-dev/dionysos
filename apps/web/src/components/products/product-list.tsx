@@ -193,7 +193,7 @@ function Table({
               field="sku"
               sort={sort}
               onSort={onSort}
-              className="w-[140px] px-4 font-normal"
+              className="w-[200px] px-4 font-normal"
             />
             <SortHeader field="name" sort={sort} onSort={onSort} className="px-4 font-normal" />
             <SortHeader field="createdAt" sort={sort} onSort={onSort} className={dateHead} />
@@ -230,11 +230,13 @@ function Table({
                   out ? "bg-danger-tint" : "hover:bg-surface",
                 )}
               >
-                <td className="px-4 py-4 align-middle text-body break-words text-text">
-                  {product.sku}
+                {/* py-3, so two lines of the SKU or the name still fit the row height. The column
+                    holds any 20-character SKU in two lines. */}
+                <td className="px-4 py-3 align-middle text-body text-text">
+                  <p className="line-clamp-2 break-words">{product.sku}</p>
                 </td>
-                <td className="px-4 py-4 align-middle text-body break-words text-text">
-                  {product.name}
+                <td className="px-4 py-3 align-middle text-body text-text">
+                  <p className="line-clamp-2 break-words">{product.name}</p>
                 </td>
                 <td className={dateCell}>{formatDate(product.createdAt)}</td>
                 <td className={dateCell}>{formatDate(product.updatedAt)}</td>
@@ -256,11 +258,12 @@ function Table({
               </tr>
             );
           })}
-          {/* Fills a short page up to a full one, so the table keeps the same height. */}
+          {/* Fills a short page up to a full one, so the table keeps the same height. One cell
+              without a colSpan: spanning the hidden date columns would reserve room for them. */}
           {items.length > 0 &&
             Array.from({ length: Math.max(0, PAGE_SIZE.desktop - items.length) }, (_, index) => (
               <tr key={`spacer-${index}`} aria-hidden="true" className="h-18">
-                <td colSpan={columns} className="p-0" />
+                <td className="p-0" />
               </tr>
             ))}
         </tbody>

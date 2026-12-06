@@ -122,6 +122,42 @@ describe("products and stock routes (database faked)", () => {
     });
   });
 
+  describe("name length and NUL characters", () => {
+    it("accepts a name of exactly 200 characters", async () => {
+      const name = "x".repeat(200);
+      fake.product.create.mockResolvedValue({ sku: "A-100", name, qty: 0, ...AT });
+      await http().post("/api/products").send({ sku: "A-100", name }).expect(201);
+    });
+
+    it.each([
+      ["of 201 characters", "x".repeat(201)],
+      ["with a NUL character", "a\0b"],
+    ])("rejects a name %s with 400 and writes nothing", async (_label, name) => {
+      await http().post("/api/products").send({ sku: "A-100", name }).expect(400);
+      expect(fake.product.create).not.toHaveBeenCalled();
+    });
+
+    it("rejects a NUL character in search with 400", async () => {
+      await http().get("/api/products?search=a%00b").expect(400);
+      expect(fake.product.findMany).not.toHaveBeenCalled();
+    });
+
+    it.each(["receive", "ship"])("%s rejects a NUL character in reason or SKU", async (action) => {
+      await http()
+        .post(`/api/products/A-100/${action}`)
+        .send({ qty: 1, reason: "a\0b" })
+        .expect(400);
+      await http().post(`/api/products/a%00b/${action}`).send({ qty: 1 }).expect(400);
+      expect(fake.$transaction).not.toHaveBeenCalled();
+    });
+
+    it("history rejects a NUL character in the SKU", async () => {
+      const res = await http().get("/api/products/a%00b/history").expect(400);
+      expect(res.body.message).toBe("sku must not contain a NUL character");
+      expect(fake.product.findFirst).not.toHaveBeenCalled();
+    });
+  });
+
   describe("GET /api/products", () => {
     const list = (items: unknown[] = [], total = 0) => {
       fake.product.findMany.mockResolvedValue(items);

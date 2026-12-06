@@ -12,13 +12,13 @@ How AI was used to build this project: the tools, example prompts, and a case wh
 | **Claude Code hooks** (`.claude/hooks/`) | Scripts that run before or after the AI's tool calls. | Guard rails: block destructive commands (such as `docker system prune`), block reads and writes of secrets, and lint Compose, Dockerfile, workflow and nginx files after every edit. |
 | **`/smoke` command** (`.claude/commands/smoke.md`) | A custom Claude Code command that tests the Compose stack under a throwaway project name. | Lets the AI check the real stack and clean up after itself without touching development data. |
 | **`/code-review`** | Claude Code's built-in skill that reviews the code changes of a diff or a file. | Run after every implemented feature, and on `ci.yml` and the backup script before merging. |
-| **ECC (`/ecc:plan`)** | The ECC harness (Everything Claude Code) with its planning command. It restates the requirements, assesses risks, writes a step-by-step plan and waits for my confirmation before it touches any code. | Used for spec-driven development of the backend and the frontend: each feature is written down in `requirements.md`, planned with `/ecc:plan`, reviewed by me, and then implemented. Also used to plan each roadmap phase (`specs/roadmap.md`), most recently Phase 10. |
+| **ECC (`/ecc:plan`)** | The ECC harness (Everything Claude Code) with its planning command. It restates the requirements, assesses risks, writes a step-by-step plan and waits for my confirmation before it touches any code. | Used for spec-driven development of the backend and the frontend: each feature is written down in `specs/requirements.md`, planned with `/ecc:plan`, reviewed by me, and then implemented. Also used to plan each roadmap phase (`specs/roadmap.md`), most recently Phase 10. |
 | **Claude Code GitHub workflows** (`.github/workflows/`) | Claude PR assistant and automated PR review on GitHub. | Reviews pull requests. |
 | **`CLAUDE.md`** | Project instructions that the AI reads at the start of every session. | Keeps the AI to the project rules: migration is a separate step, the app survives a database outage, and `DATABASE_URL` is never shown in errors. |
 
 ## Example prompts
 
-These are representative prompts for each step. The results are in the commits named next to them.
+These are representative prompts for each step. The results are in the commits named next to them. The Docker prompts come from the first version of the project, before it became the stock app, so they name its services (`nginx`, `app`, `migrate`, `db`) and files.
 
 ### 1. Docker skills
 
@@ -48,7 +48,7 @@ I used spec-driven development to build the backend and the frontend. I did not 
 
 **Full flow, with a sample prompt:**
 
-1. **I write the feature in `requirements.md`.** The file holds what I need to implement, in plain words. Sample:
+1. **I write the feature in `specs/requirements.md`.** The file holds what I need to implement, in plain words. Sample:
 
    > Implement GET /products api endpoint with pagination list of products and with tests
 

@@ -9,6 +9,7 @@ import {
   ProductPageDto,
 } from "./dto";
 import { ProductsService } from "./products.service";
+import { SkuParamPipe } from "./sku-param.pipe";
 
 @ApiTags("products")
 @ApiResponse({ status: 503, description: "Database unavailable" })
@@ -19,7 +20,7 @@ export class ProductsController {
   @Post()
   @ApiOperation({ summary: "Create a product with balance 0" })
   @ApiResponse({ status: 201, type: ProductDto })
-  @ApiResponse({ status: 400, description: "Invalid SKU or name" })
+  @ApiResponse({ status: 400, description: "Invalid SKU, name or qty" })
   @ApiResponse({ status: 409, description: "SKU already exists (ignoring letter case)" })
   create(@Body() dto: CreateProductDto) {
     return this.products.create(dto);
@@ -28,7 +29,7 @@ export class ProductsController {
   @Get()
   @ApiOperation({ summary: "List products with balances, one page at a time" })
   @ApiResponse({ status: 200, type: ProductPageDto })
-  @ApiResponse({ status: 400, description: "Invalid page or pageSize" })
+  @ApiResponse({ status: 400, description: "Invalid page, pageSize, search, sort or dir" })
   list(@Query() query: ListProductsQueryDto) {
     return this.products.list(query);
   }
@@ -36,8 +37,9 @@ export class ProductsController {
   @Get(":sku/history")
   @ApiOperation({ summary: "Stock movements of a product, newest first" })
   @ApiResponse({ status: 200, type: MovementPageDto })
+  @ApiResponse({ status: 400, description: "Invalid page, pageSize or SKU" })
   @ApiResponse({ status: 404, description: "Unknown SKU" })
-  history(@Param("sku") sku: string, @Query() query: PageQueryDto) {
+  history(@Param("sku", SkuParamPipe) sku: string, @Query() query: PageQueryDto) {
     return this.products.history(sku, query);
   }
 }

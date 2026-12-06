@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { hasNoNul } from "./text";
 
 export const REASON_MAX_LENGTH = 255;
 
@@ -20,4 +21,5 @@ export const initialQtySchema = z
 
 export const reasonSchema = z
   .string()
-  .max(REASON_MAX_LENGTH, `Reason must be at most ${REASON_MAX_LENGTH} characters`);
+  .max(REASON_MAX_LENGTH, `Reason must be at most ${REASON_MAX_LENGTH} characters`)
+  .refine(hasNoNul, "Reason must not contain a NUL character");
