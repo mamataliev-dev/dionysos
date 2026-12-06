@@ -1,4 +1,4 @@
-import { ConflictException, NotFoundException } from "@nestjs/common";
+import { ConflictException, Logger, NotFoundException } from "@nestjs/common";
 import { createPrismaFake, prismaError } from "../../test/prisma-fake";
 import { StockService } from "./stock.service";
 
@@ -12,6 +12,40 @@ const setup = () => {
   const { fake, prisma } = createPrismaFake();
   return { fake, service: new StockService(prisma) };
 };
+
+let log: jest.SpyInstance;
+beforeEach(() => {
+  log = jest.spyOn(Logger.prototype, "log").mockImplementation(() => undefined);
+});
+afterEach(() => log.mockRestore());
+
+describe("StockService logging", () => {
+  const row = { id: 7, sku: "A-100", name: "Mug", qty: 9, ...AT };
+
+  it("logs a receipt with the stored SKU and without the reason", async () => {
+    const { fake, service } = setup();
+    fake.product.findFirst.mockResolvedValue({ id: 7 });
+    fake.product.update.mockResolvedValue(row);
+    await service.receive("a-100", { qty: 4, reason: "private note" });
+    expect(log.mock.calls).toEqual([[{ msg: "Stock received", sku: "A-100", qty: 4, balance: 9 }]]);
+  });
+
+  it("logs a write-off", async () => {
+    const { fake, service } = setup();
+    fake.product.updateMany.mockResolvedValue({ count: 1 });
+    fake.product.findFirst.mockResolvedValue(row);
+    await service.ship("a-100", { qty: 2 });
+    expect(log.mock.calls).toEqual([[{ msg: "Stock shipped", sku: "A-100", qty: 2, balance: 9 }]]);
+  });
+
+  it("logs nothing when the write-off is refused", async () => {
+    const { fake, service } = setup();
+    fake.product.updateMany.mockResolvedValue({ count: 0 });
+    fake.product.findFirst.mockResolvedValue(row);
+    await expect(service.ship("A-100", { qty: 50 })).rejects.toThrow(ConflictException);
+    expect(log).not.toHaveBeenCalled();
+  });
+});
 
 describe("StockService.receive", () => {
   it("increments in the database and records a RECEIVE movement with the new balance", async () => {

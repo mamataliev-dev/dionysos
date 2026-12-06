@@ -19,7 +19,7 @@ docker compose down                        # stop (add -v to also delete the dat
 
 Products and movements survive `docker compose restart` and `down` (without `-v`) through the `db-data` volume. The API docs (`/api/docs`) are off in this stack, because the API runs with `NODE_ENV=production`; set `ENABLE_DOCS=true` on the `api` service to turn them on.
 
-Optional variables: `HTTP_PORT` (host port, default `8080`) and `POSTGRES_PASSWORD` (default `apppass`, change it outside local testing).
+Optional variables: `HTTP_PORT` (host port, default `8080`), `API_LOG_LEVEL` (API log level, default `info`) and `POSTGRES_PASSWORD` (default `apppass`, change it outside local testing).
 
 ### Option 2: Run locally with Node.js
 
@@ -39,7 +39,8 @@ pnpm --filter @dionysos/web dev                # web app on http://localhost:300
 | ---------------------- | --------------- | -------- | ----------------------- | -------------------------------------------------------------------------------------------- |
 | `DATABASE_URL`         | api             | yes      | -                       | PostgreSQL connection URL (`postgres://` or `postgresql://`). Never shown in error messages. |
 | `PORT`                 | api             | no       | `3000`                  | HTTP port the API listens on (1-65535)                                                       |
-| `NODE_ENV`             | api             | no       | `production`            | `development` prints readable logs, `test` silences them                                     |
+| `NODE_ENV`             | api             | no       | `production`            | `development` prints readable logs, `test` silences them by default                          |
+| `LOG_LEVEL`            | api             | no       | `info`                  | `fatal`, `error`, `warn`, `info`, `debug`, `trace` or `silent`. Default `silent` under test. In Compose, set `API_LOG_LEVEL` |
 | `ENABLE_DOCS`          | api             | no       | on outside production   | `true` or `false`: serves Swagger UI at `/api/docs` and the OpenAPI JSON at `/api/docs-json` |
 | `API_URL`              | web (build)     | no       | `http://localhost:3000` | Where the dev rewrite sends `/api/*`. Baked in at `next build`                               |
 | `NEXT_PUBLIC_API_BASE` | web (build)     | no       | `/api`                  | Path the browser calls. Inlined at build time                                                |
@@ -68,11 +69,21 @@ curl http://127.0.0.1:3000/api/readyz  # readiness: database reachable and table
 ```
 
 - All routes live under the `/api` prefix.
-- It reads `DATABASE_URL` and `PORT` and optionally `NODE_ENV` (`development` prints readable logs, `test` silences them). Startup fails with a clear message if `DATABASE_URL` is missing or invalid. The message never includes the URL.
+- It reads `DATABASE_URL` and `PORT` and optionally `NODE_ENV` (`development` prints readable logs) and `LOG_LEVEL`. Startup fails with a clear message if `DATABASE_URL` is missing or invalid. The message never includes the URL.
 - It starts and keeps running while the database is down. `/api/healthz` stays `200`, and `/api/readyz` returns `503` until the database is reachable and the `products` and `stock_movements` tables exist. The tables are created by the migration step below, never by the app.
 - Every error response has the shape `{ "statusCode", "error", "message" }`, for example `{ "statusCode": 503, "error": "Service Unavailable", "message": "database unavailable" }`. Unexpected errors return a generic `500` message and are logged, not shown to the client.
 - `SIGTERM` and `SIGINT` shut it down gracefully and close the database pool. It forces an exit after 10 seconds.
-- Logs are JSON, one line per request. `/api/healthz` requests are not logged.
+- Logs are JSON (see [Logging](#logging)).
+
+#### Logging
+
+- Each request writes one line with the request id, method, URL (including the query string, so search terms appear), status and response time. Headers and bodies are not logged. `/api/healthz` requests are not logged.
+- The level follows the status: `5xx` is `error`, `4xx` is `warn`, the rest `info`. So `LOG_LEVEL=warn` keeps only failed requests and errors.
+- A successful create, receive or write-off also logs an `info` line with the SKU and balance (and the quantity moved). The `reason` is never logged.
+- Lines written while handling a request carry the same request id, which is returned in the `X-Request-Id` response header. nginx sets it; without nginx the API accepts a client's id of 8-64 letters, digits or dashes and otherwise generates one.
+- The nginx access log ends each line with `request_id=<id>`, so `docker compose logs nginx api | grep <id>` shows the client address next to the API's lines. `/healthz` is not in the nginx access log.
+- In the Compose stack, change the level with `API_LOG_LEVEL=debug docker compose up -d api` (a `LOG_LEVEL` in your shell is ignored), and read the logs with `docker compose logs -f api`.
+- Every Compose service uses the `json-file` driver limited to 3 files of 10 MB, so about 30 MB per container. Older lines are dropped, and a recreated container starts with empty logs.
 
 #### Endpoints
 

@@ -9,6 +9,7 @@ describe("loadConfig", () => {
       port: 3000,
       nodeEnv: "production",
       docsEnabled: false,
+      logLevel: "info",
     });
   });
 
@@ -26,6 +27,20 @@ describe("loadConfig", () => {
 
   it("reads PORT", () => {
     expect(loadConfig({ DATABASE_URL: URL_OK, PORT: "8080" }).port).toBe(8080);
+  });
+
+  it("reads LOG_LEVEL, which overrides the silent default under test", () => {
+    expect(loadConfig({ DATABASE_URL: URL_OK, NODE_ENV: "test" }).logLevel).toBe("silent");
+    expect(
+      loadConfig({ DATABASE_URL: URL_OK, NODE_ENV: "test", LOG_LEVEL: "debug" }).logLevel,
+    ).toBe("debug");
+    expect(loadConfig({ DATABASE_URL: URL_OK, LOG_LEVEL: "" }).logLevel).toBe("info");
+  });
+
+  it.each(["verbose", "INFO", "1"])("rejects LOG_LEVEL=%s", (level) => {
+    expect(() => loadConfig({ DATABASE_URL: URL_OK, LOG_LEVEL: level })).toThrow(
+      "LOG_LEVEL must be one of: fatal, error, warn, info, debug, trace, silent",
+    );
   });
 
   it("requires DATABASE_URL", () => {

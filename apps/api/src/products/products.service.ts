@@ -1,4 +1,4 @@
-import { ConflictException, Injectable, NotFoundException } from "@nestjs/common";
+import { ConflictException, Injectable, Logger, NotFoundException } from "@nestjs/common";
 import { offsetOf } from "../common/pagination";
 import type { Page, PageQueryDto } from "../common/pagination";
 import { MovementType, Prisma } from "../generated/prisma/client";
@@ -15,6 +15,8 @@ const SNAPSHOT = { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRe
 
 @Injectable()
 export class ProductsService {
+  private readonly logger = new Logger(ProductsService.name);
+
   constructor(private readonly prisma: PrismaService) {}
 
   create(dto: CreateProductDto): Promise<ProductDto> {
@@ -41,6 +43,7 @@ export class ProductsService {
           },
           select: PRODUCT_SELECT,
         });
+        this.logger.log({ msg: "Product created", sku: row.sku, balance: row.qty });
         return toProductDto(row);
       } catch (error) {
         if (isUniqueViolation(error, SKU_INDEX)) {

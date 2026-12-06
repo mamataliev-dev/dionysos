@@ -1,4 +1,4 @@
-import { ConflictException, Injectable, NotFoundException } from "@nestjs/common";
+import { ConflictException, Injectable, Logger, NotFoundException } from "@nestjs/common";
 import { MovementType } from "../generated/prisma/client";
 import type { Prisma } from "../generated/prisma/client";
 import type { ProductDto, StockOperationDto } from "../products/dto";
@@ -10,12 +10,14 @@ type Tx = Prisma.TransactionClient;
 
 @Injectable()
 export class StockService {
+  private readonly logger = new Logger(StockService.name);
+
   constructor(private readonly prisma: PrismaService) {}
 
   receive(sku: string, dto: StockOperationDto): Promise<ProductDto> {
     return this.prisma.guard(async () => {
       try {
-        return await this.prisma.$transaction(async (tx) => {
+        const received = await this.prisma.$transaction(async (tx) => {
           const found = await tx.product.findFirst({ where: bySku(sku), select: { id: true } });
           if (!found) throw new NotFoundException(`Product ${sku} not found`);
           // The increment runs in the database, so two receipts never lose an update.
@@ -27,6 +29,8 @@ export class StockService {
           await recordMovement(tx, product.id, MovementType.RECEIVE, dto, product.qty);
           return toProductDto(product);
         });
+        this.logMovement("Stock received", received, dto.qty);
+        return received;
       } catch (error) {
         if (isValueOutOfRange(error)) {
           throw new ConflictException("The balance would be too large");
@@ -37,8 +41,8 @@ export class StockService {
   }
 
   ship(sku: string, dto: StockOperationDto): Promise<ProductDto> {
-    return this.prisma.guard(() =>
-      this.prisma.$transaction(async (tx) => {
+    return this.prisma.guard(async () => {
+      const shipped = await this.prisma.$transaction(async (tx) => {
         const { count } = await tx.product.updateMany({
           where: { ...bySku(sku), qty: { gte: dto.qty } },
           data: { qty: { decrement: dto.qty } },
@@ -58,8 +62,15 @@ export class StockService {
         }
         await recordMovement(tx, product.id, MovementType.SHIP, dto, product.qty);
         return toProductDto(product);
-      }),
-    );
+      });
+      this.logMovement("Stock shipped", shipped, dto.qty);
+      return shipped;
+    });
+  }
+
+  // Called after the transaction commits. The reason is free text, so it is not logged.
+  private logMovement(msg: string, { sku, qty: balance }: ProductDto, qty: number): void {
+    this.logger.log({ msg, sku, qty, balance });
   }
 }
 

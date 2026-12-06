@@ -1,7 +1,14 @@
 x-database-url: &database-url postgresql://appuser:${POSTGRES_PASSWORD:-apppass}@db:5432/appdb
 
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   nginx:
+    logging: *logging
     image: nginx:1.30-alpine
     ports:
       - "127.0.0.1:${HTTP_PORT:-8080}:80"
@@ -20,6 +27,7 @@ services:
     restart: unless-stopped
 
   web:
+    logging: *logging
     build:
       context: .
       dockerfile: apps/web/Dockerfile
@@ -38,6 +46,7 @@ services:
     restart: unless-stopped
 
   api:
+    logging: *logging
     build:
       context: .
       dockerfile: apps/api/Dockerfile
@@ -46,6 +55,7 @@ services:
       DATABASE_URL: *database-url
       PORT: "3000"
       NODE_ENV: production
+      LOG_LEVEL: ${API_LOG_LEVEL:-info}
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -61,6 +71,7 @@ services:
     restart: unless-stopped
 
   migrate:
+    logging: *logging
     build:
       context: .
       dockerfile: apps/api/Dockerfile
@@ -72,6 +83,7 @@ services:
         condition: service_healthy
 
   db:
+    logging: *logging
     image: postgres:18-alpine
     environment:
       POSTGRES_USER: appuser
