@@ -1,4 +1,4 @@
-import { ConflictException, NotFoundException } from "@nestjs/common";
+import { ConflictException, Logger, NotFoundException } from "@nestjs/common";
 import { createPrismaFake, prismaError } from "../../test/prisma-fake";
 import { ProductsService } from "./products.service";
 
@@ -14,7 +14,20 @@ const setup = () => {
 };
 
 describe("ProductsService", () => {
+  let log: jest.SpyInstance;
+  beforeEach(() => {
+    log = jest.spyOn(Logger.prototype, "log").mockImplementation(() => undefined);
+  });
+  afterEach(() => log.mockRestore());
+
   describe("create", () => {
+    it("logs the new product without its name", async () => {
+      const { fake, service } = setup();
+      fake.product.create.mockResolvedValue({ sku: "A-100", name: "Mug", qty: 5, ...AT });
+      await service.create({ sku: "A-100", name: "Mug", qty: 5 });
+      expect(log.mock.calls).toEqual([[{ msg: "Product created", sku: "A-100", balance: 5 }]]);
+    });
+
     it("creates the product as entered and returns sku, name and qty", async () => {
       const { fake, service } = setup();
       fake.product.create.mockResolvedValue({ sku: "a-100", name: "Mug", qty: 0, ...AT });

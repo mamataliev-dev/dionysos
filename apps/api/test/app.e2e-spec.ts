@@ -107,6 +107,8 @@ describe("API skeleton (database faked)", () => {
       .expect(400);
     expect(res.body.statusCode).toBe(400);
     expect(res.body.error).toBe("Bad Request");
+    // The request logger runs before the body parser, so parser errors are logged too.
+    expect(res.headers["x-request-id"]).toBeDefined();
   });
 
   it("returns 413 for an oversized body", async () => {
@@ -115,6 +117,7 @@ describe("API skeleton (database faked)", () => {
       .send({ sku: "x".repeat(200 * 1024), qty: 1 })
       .expect(413);
     expect(res.body.statusCode).toBe(413);
+    expect(res.headers["x-request-id"]).toBeDefined();
   });
 
   it("accepts a valid body", async () => {

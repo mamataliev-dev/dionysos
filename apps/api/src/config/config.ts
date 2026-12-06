@@ -1,8 +1,12 @@
+export const LOG_LEVELS = ["fatal", "error", "warn", "info", "debug", "trace", "silent"] as const;
+export type LogLevel = (typeof LOG_LEVELS)[number];
+
 export interface AppConfig {
   databaseUrl: string;
   port: number;
   nodeEnv: string;
   docsEnabled: boolean;
+  logLevel: LogLevel;
 }
 
 export const APP_CONFIG = Symbol("APP_CONFIG");
@@ -42,6 +46,16 @@ function loadDocsEnabled(env: NodeJS.ProcessEnv, nodeEnv: string): boolean {
   return env.ENABLE_DOCS === "true";
 }
 
+// Default: info, or silent under test so test output stays clean.
+function loadLogLevel(env: NodeJS.ProcessEnv, nodeEnv: string): LogLevel {
+  if (!env.LOG_LEVEL) return nodeEnv === "test" ? "silent" : "info";
+  const level = LOG_LEVELS.find((candidate) => candidate === env.LOG_LEVEL);
+  if (!level) {
+    throw new Error(`LOG_LEVEL must be one of: ${LOG_LEVELS.join(", ")}`);
+  }
+  return level;
+}
+
 export function loadConfig(env: NodeJS.ProcessEnv): AppConfig {
   const nodeEnv = env.NODE_ENV || "production";
   return {
@@ -49,5 +63,6 @@ export function loadConfig(env: NodeJS.ProcessEnv): AppConfig {
     port: loadPort(env),
     nodeEnv,
     docsEnabled: loadDocsEnabled(env, nodeEnv),
+    logLevel: loadLogLevel(env, nodeEnv),
   };
 }
