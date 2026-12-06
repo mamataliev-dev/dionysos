@@ -46,7 +46,7 @@ Before declaring work done, run `pnpm lint`, `pnpm typecheck` and `pnpm test`.
 - Error messages must never include `DATABASE_URL`; it contains the password.
 - Do not commit `.env` or other secrets. Use `.env.example` for new variables.
 - Validation rules (DTOs) exist in both `apps/api` and `packages/shared`. Change both together.
-- Run `pnpm --filter @dionysos/shared build` before building or type-checking `apps/web` (the root scripts already do).
+- Run `pnpm --filter @dionysos/shared build` before building, type-checking or testing `apps/web` (the root `build`, `typecheck` and `test` scripts already do).
 
 ## apps/api
 
