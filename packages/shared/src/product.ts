@@ -1,10 +1,18 @@
 import { z } from "zod";
 import { initialQtySchema } from "./qty";
 import { skuSchema } from "./sku";
+import { hasNoNul } from "./text";
+
+export const NAME_MAX_LENGTH = 200;
 
 export const createProductSchema = z.object({
   sku: skuSchema,
-  name: z.string().trim().min(1, "Name is required"),
+  name: z
+    .string()
+    .trim()
+    .min(1, "Name is required")
+    .max(NAME_MAX_LENGTH, `Name must be at most ${NAME_MAX_LENGTH} characters`)
+    .refine(hasNoNul, "Name must not contain a NUL character"),
   /** Opening stock. Left out or 0 means no stock and no movement. */
   qty: initialQtySchema.optional(),
 });

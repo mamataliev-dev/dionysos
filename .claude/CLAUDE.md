@@ -23,7 +23,7 @@ pnpm --filter @dionysos/web test    # Vitest + Testing Library (no API or databa
 pnpm --filter @dionysos/web test:e2e   # Playwright at 390x844; needs a migrated database and the API running (API_URL, default :3000)
 ```
 
-Docker: `docker compose up -d --build` starts the whole stack (nginx on `127.0.0.1:${HTTP_PORT:-8080}`). `.claude/scripts/smoke.sh docker-compose.yml nginx 80 /healthz db` (or `/smoke`) tests it under a throwaway project name. The API image has two targets: `migrate` (runs `prisma migrate deploy`) and `api`; build with `-f apps/api/Dockerfile` and the repo root as context. `scripts/db-backup.sh` backs up and restores the database.
+Docker: `docker compose up -d --build` starts the whole stack (nginx on `127.0.0.1:${HTTP_PORT:-8080}`). `.claude/scripts/smoke.sh docker-compose.yml nginx 8080 /healthz db` (or `/smoke`) tests it under a throwaway project name. The API image has two targets: `migrate` (runs `prisma migrate deploy`) and `api`; build with `-f apps/api/Dockerfile` and the repo root as context. `scripts/db-backup.sh` backs up and restores the database.
 
 ## Architecture
 

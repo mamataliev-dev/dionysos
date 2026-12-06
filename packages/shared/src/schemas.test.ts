@@ -86,6 +86,22 @@ describe("createProductSchema", () => {
     expect(createProductSchema.safeParse({ sku: "A-100", name: "" }).success).toBe(false);
     expect(createProductSchema.safeParse({ name: "Widget" }).success).toBe(false);
   });
+
+  it("accepts a name of 200 characters and rejects 201", () => {
+    const parse = (name: string) => createProductSchema.safeParse({ sku: "A-100", name }).success;
+    expect(parse("x".repeat(200))).toBe(true);
+    expect(parse("x".repeat(201))).toBe(false);
+  });
+
+  it("rejects a NUL character in the name", () => {
+    expect(createProductSchema.safeParse({ sku: "A-100", name: "a\0b" }).success).toBe(false);
+  });
+});
+
+describe("stockOperationSchema reason", () => {
+  it("rejects a NUL character", () => {
+    expect(stockOperationSchema.safeParse({ qty: 1, reason: "a\0b" }).success).toBe(false);
+  });
 });
 
 describe("pageQuerySchema", () => {

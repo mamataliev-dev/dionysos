@@ -212,7 +212,7 @@ export function HistoryDialog({
       fallbackFocusRef={fallbackFocusRef}
     >
       <div>
-        <p className="text-body font-semibold break-words text-text">{target.name}</p>
+        <p className="line-clamp-2 text-body font-semibold break-words text-text">{target.name}</p>
         <p className="text-small text-text-muted">
           <span className="font-mono text-sku">{target.sku}</span>
           {stock !== undefined && <span className="ml-3">In stock: {stock}</span>}
